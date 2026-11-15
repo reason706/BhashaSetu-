@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Volume2,
   Turtle,
@@ -19,6 +19,8 @@ import {
   BookMarked,
   Printer,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   MessageSquare,
   X,
   Play,
@@ -34,7 +36,14 @@ import {
   BookOpen,
   PenLine,
   Shuffle,
-  ChevronRight,
+  Clock,
+  Layers,
+  Info,
+  Download,
+  Ear,
+  PenTool,
+  Sparkles,
+  RefreshCw,
 } from 'lucide-react';
 import {
   LectureUnit,
@@ -102,11 +111,11 @@ const MODULE_TABS: {
   description: string;
   Icon: React.ComponentType<{ className?: string }>;
 }[] = [
-  { step: 0, number: '01', label: 'Vocabulary & Phonics', shortLabel: 'Vocab', description: 'Words with silent-letter phonics', Icon: BookOpen },
-  { step: 1, number: '02', label: 'Pronunciation Guide', shortLabel: 'Audio', description: 'Hear it, then say it with the mic', Icon: Mic },
-  { step: 2, number: '03', label: 'Spelling & Dictation Bee', shortLabel: 'Spelling', description: 'Spelling rules, dictation & quiz', Icon: PenLine },
-  { step: 3, number: '04', label: 'Grammar & Builder', shortLabel: 'Grammar', description: 'SOV → SVO sentence builder', Icon: Shuffle },
-  { step: 4, number: '05', label: 'Real-Life Dialogue', shortLabel: 'Dialogue', description: 'Real-life dialogue & comprehension', Icon: MessageSquare },
+  { step: 0, number: '1', label: 'Vocab', shortLabel: 'Vocab', description: '5 words · silent-letter phonics', Icon: BookOpen },
+  { step: 1, number: '2', label: 'Speak', shortLabel: 'Speak', description: 'Syllables, stress & voice check', Icon: Mic },
+  { step: 2, number: '3', label: 'Spell', shortLabel: 'Spell', description: 'Rule · dictation bee · quizzes', Icon: PenLine },
+  { step: 3, number: '4', label: 'Grammar', shortLabel: 'Grammar', description: 'SOV → SVO builder & capstone', Icon: Shuffle },
+  { step: 4, number: '5', label: 'Dialogue', shortLabel: 'Dialogue', description: 'Trekking clinic role-play', Icon: MessageSquare },
 ];
 
 const ROLE_STYLES: Record<
@@ -115,35 +124,35 @@ const ROLE_STYLES: Record<
 > = {
   Subject: {
     border: 'border-sky-300 dark:border-sky-700',
-    bg: 'bg-sky-50/70 dark:bg-sky-950/40',
+    bg: 'bg-[#E9F2F8] dark:bg-sky-950/40',
     activeBg: 'bg-sky-100 dark:bg-sky-900/70 ring-2 ring-sky-500',
-    text: 'text-sky-900 dark:text-sky-200',
+    text: 'text-[#1E4E68] dark:text-sky-200',
     label: 'Subject',
     labelNepali: 'Subject · कर्ता',
   },
   Verb: {
     border: 'border-[#9E2A2B]/35 dark:border-[#F87171]/40',
-    bg: 'bg-[#9E2A2B]/5 dark:bg-[#9E2A2B]/15',
+    bg: 'bg-[#F8EAE7] dark:bg-[#9E2A2B]/20',
     activeBg: 'bg-[#9E2A2B]/15 dark:bg-[#9E2A2B]/30 ring-2 ring-[#9E2A2B]',
-    text: 'text-[#872223] dark:text-[#FCA5A5]',
+    text: 'text-[#9E2A2B] dark:text-[#FCA5A5]',
     label: 'Verb',
     labelNepali: 'Verb · क्रिया',
   },
   Object: {
-    border: 'border-emerald-300 dark:border-emerald-700',
-    bg: 'bg-emerald-50/70 dark:bg-emerald-950/40',
-    activeBg: 'bg-emerald-100 dark:bg-emerald-900/70 ring-2 ring-emerald-600',
-    text: 'text-emerald-900 dark:text-emerald-200',
+    border: 'border-amber-300 dark:border-amber-700',
+    bg: 'bg-[#F6EFE2] dark:bg-amber-950/40',
+    activeBg: 'bg-amber-100 dark:bg-amber-900/70 ring-2 ring-amber-500',
+    text: 'text-[#735122] dark:text-amber-200',
     label: 'Object',
     labelNepali: 'Object · कर्म',
   },
   Modifier: {
-    border: 'border-amber-300 dark:border-amber-700',
-    bg: 'bg-amber-50/70 dark:bg-amber-950/40',
-    activeBg: 'bg-amber-100 dark:bg-amber-900/70 ring-2 ring-amber-500',
-    text: 'text-amber-900 dark:text-amber-200',
+    border: 'border-emerald-300 dark:border-emerald-700',
+    bg: 'bg-[#E7F1EC] dark:bg-emerald-950/40',
+    activeBg: 'bg-emerald-100 dark:bg-emerald-900/70 ring-2 ring-emerald-600',
+    text: 'text-[#2D6A4F] dark:text-emerald-200',
     label: 'Modifier',
-    labelNepali: 'Modifier · विशेषण/समय',
+    labelNepali: 'Modifier · क्रियाविशेषण',
   },
   Connector: {
     border: 'border-purple-300 dark:border-purple-700',
@@ -183,6 +192,7 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
   onOpenSectionDictionary,
 }) => {
   const [activeModule, setActiveModule] = useState<ModuleStep>(initialStep);
+  const [showIntroCover, setShowIntroCover] = useState<boolean>(false);
   const [speakingId, setSpeakingId] = useState<string | null>(null);
   const [revealedNepaliWordIds, setRevealedNepaliWordIds] = useState<Record<string, boolean>>({});
   const [showSyntaxNepali, setShowSyntaxNepali] = useState<boolean>(languageMode !== 'english-only');
@@ -191,14 +201,78 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
   const [bankCategoryFilter, setBankCategoryFilter] = useState<'all' | 'silent' | 'saved'>('all');
   const [bankPage, setBankPage] = useState(1);
 
-  // Step 01: 10-word batching & Self-Test Word Mask state
-  const [visibleVocabCount, setVisibleVocabCount] = useState(10);
+  // Step 01: Swipeable Flashcard Index & Self-Test Mode
+  const [currentVocabIdx, setCurrentVocabIdx] = useState(0);
+  const [visibleVocabCount, setVisibleVocabCount] = useState(12);
   const [selfTestMaskWords, setSelfTestMaskWords] = useState(false);
   const [unmaskedWordIds, setUnmaskedWordIds] = useState<Record<string, boolean>>({});
 
+  // Step 02: Swipeable Pronunciation Lab Card Index & Speed / Self-Check
+  const [currentPronIdx, setCurrentPronIdx] = useState(0);
+  const [pronCardSpeed, setPronCardSpeed] = useState<0.5 | 0.75 | 1.0>(1.0);
+  const [showVoiceTextFallback, setShowVoiceTextFallback] = useState(false);
+  const [voiceSelfCheckText, setVoiceSelfCheckText] = useState('');
+  const [voiceSelfCheckResult, setVoiceSelfCheckResult] = useState<string | null>(null);
+
+  // Step 03: Paginated Spelling Mini-Quiz & Silent-Letter Pattern Bank
+  const [currentSpellQuizIdx, setCurrentSpellQuizIdx] = useState(0);
+  const [selectedPatternIdx, setSelectedPatternIdx] = useState(0);
+
+  // Step 04: Sentence Structure Mapper Mode, Paginated Capstone & Spot the Error
+  const [mapperMode, setMapperMode] = useState<'action' | 'adverb'>('action');
+  const [showNepaliGrammarExpl, setShowNepaliGrammarExpl] = useState(true);
+  const [currentGrammarQuizIdx, setCurrentGrammarQuizIdx] = useState(0);
+  const [currentSpotErrorIdx, setCurrentSpotErrorIdx] = useState(0);
+  const [spotErrorAnswers, setSpotErrorAnswers] = useState<Record<string, string>>({});
+
+  // Step 05: Paginated Dialogue Comprehension & Key Phrases Saved
+  const [currentDialogueQuizIdx, setCurrentDialogueQuizIdx] = useState(0);
+  const [savedPhraseIds, setSavedPhraseIds] = useState<Record<string, boolean>>({
+    'phrase-0': true,
+  });
+
+  // Touch / Pointer Swipe Tracking Ref
+  const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
+
+  const makeSwipeHandlers = (onSwipeLeft: () => void, onSwipeRight: () => void) => ({
+    onTouchStart: (e: React.TouchEvent) => {
+      const t = e.touches[0];
+      if (t) swipeStartRef.current = { x: t.clientX, y: t.clientY };
+    },
+    onTouchEnd: (e: React.TouchEvent) => {
+      if (!swipeStartRef.current) return;
+      const t = e.changedTouches[0];
+      if (!t) return;
+      const dx = t.clientX - swipeStartRef.current.x;
+      const dy = t.clientY - swipeStartRef.current.y;
+      swipeStartRef.current = null;
+      if (Math.abs(dx) > 42 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+        speechService.triggerHaptic('light');
+        if (dx < 0) onSwipeLeft();
+        else onSwipeRight();
+      }
+    },
+    onMouseDown: (e: React.MouseEvent) => {
+      // Avoid interfering with inputs or buttons
+      const tag = (e.target as HTMLElement)?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'button') return;
+      swipeStartRef.current = { x: e.clientX, y: e.clientY };
+    },
+    onMouseUp: (e: React.MouseEvent) => {
+      if (!swipeStartRef.current) return;
+      const dx = e.clientX - swipeStartRef.current.x;
+      const dy = e.clientY - swipeStartRef.current.y;
+      swipeStartRef.current = null;
+      if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.3) {
+        speechService.triggerHaptic('light');
+        if (dx < 0) onSwipeLeft();
+        else onSwipeRight();
+      }
+    },
+  });
+
   // Responsive Top Bar 3-Dot Menu, Personal Scratchpad Drawer, Mistake Notes Drawer & Printable Cheat Sheet state
   const [showMobileOverflowMenu, setShowMobileOverflowMenu] = useState(false);
-  // Phone lecture menu is a bottom sheet in the shared modal stack (artifact pattern)
   useModalBehavior(showMobileOverflowMenu, () => setShowMobileOverflowMenu(false));
   const [showScratchpadDrawer, setShowScratchpadDrawer] = useState(false);
   const [scratchpadDraft, setScratchpadDraft] = useState(lectureNote);
@@ -275,7 +349,13 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
     setDictationShowHint(false);
     setDictationNoteDraft('');
     setDictationNoteSaved(false);
-    setVisibleVocabCount(10);
+    setCurrentVocabIdx(0);
+    setCurrentPronIdx(0);
+    setCurrentSpellQuizIdx(0);
+    setCurrentGrammarQuizIdx(0);
+    setCurrentSpotErrorIdx(0);
+    setCurrentDialogueQuizIdx(0);
+    setVisibleVocabCount(12);
     setSelfTestMaskWords(false);
     setUnmaskedWordIds({});
     setShowMobileOverflowMenu(false);
@@ -1264,19 +1344,129 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
     );
   }
 
+  const levelName =
+    lecture.level === 'C1' ? 'Advanced' : lecture.level === 'B2' ? 'Workplace' : 'Foundation';
+
+  if (showIntroCover) {
+    return (
+      <div className="w-full max-w-[680px] mx-auto px-3.5 sm:px-6 py-4 sm:py-8 pb-24 animate-fade-up">
+        <div className="mb-4">
+          <button
+            type="button"
+            onClick={() => setShowIntroCover(false)}
+            aria-label="Back to lecture"
+            className="w-10 h-10 rounded-full bg-white dark:bg-[#1F1C18] border border-[#E7E0D6] dark:border-[#2E2924] flex items-center justify-center text-[#1C1917] dark:text-[#F5F2EB] hover:border-[#9E2A2B] transition-colors"
+          >
+            <ChevronLeft className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Hero Cover Card (PDF Pages 1 & 2) */}
+        <section className="relative overflow-hidden rounded-[26px] bg-[#EFE9DD] dark:bg-[#231F1B] border border-[#E2DACB] dark:border-[#352F29] p-6 sm:p-8 mb-4">
+          <span
+            aria-hidden="true"
+            className="font-nepali pointer-events-none select-none absolute -right-3 bottom-1 text-[82px] sm:text-[108px] font-bold text-[#1C1917]/[0.05] dark:text-white/[0.05] leading-none"
+          >
+            भाषासेतु
+          </span>
+          <div className="relative z-10">
+            <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#9E2A2B] dark:text-[#F87171] mb-2">
+              LECTURE {String(lecture.lectureNumber).padStart(2, '0')} · {lecture.level} {levelName.toUpperCase()}
+            </div>
+            <h1 className="serif text-[28px] sm:text-[36px] font-bold leading-[1.15] text-[#1C1917] dark:text-[#F5F2EB] m-0">
+              {lecture.title}
+            </h1>
+            <p className="font-nepali text-[15px] sm:text-[17px] text-[#57534E] dark:text-[#A8A29E] mt-2 mb-5">
+              {lecture.nepaliTitle}
+            </p>
+            <div className="flex flex-wrap items-center gap-4 text-xs sm:text-sm font-medium text-[#57534E] dark:text-[#A8A29E]">
+              <span className="inline-flex items-center gap-1.5">
+                <Clock className="w-4 h-4" />
+                ~{lecture.estimatedMinutes || 35} min
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <Layers className="w-4 h-4" />
+                5 steps
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="font-serif font-bold text-sm">T</span>
+                {allStepOneWords.length} words
+              </span>
+            </div>
+          </div>
+        </section>
+
+        {/* "You will learn to" Card */}
+        <section className="rounded-[26px] bg-white dark:bg-[#1F1C18] border border-[#E7E0D6] dark:border-[#2E2924] p-6 sm:p-7 mb-6 space-y-4">
+          <h2 className="serif text-lg sm:text-xl font-bold text-[#1C1917] dark:text-[#F5F2EB] m-0">
+            You will learn to
+          </h2>
+          <div className="space-y-3.5">
+            {[
+              {
+                tone: 'bg-[#F8E7E3] text-[#9E2A2B] dark:bg-[#9E2A2B]/20 dark:text-[#F87171]',
+                Icon: Volume2,
+                text: `Spot silent letters in ${allStepOneWords.length} everyday words (${allStepOneWords
+                  .slice(0, 4)
+                  .map((w) => w.word.toLowerCase())
+                  .join(', ')})`,
+              },
+              {
+                tone: 'bg-[#F6ECD9] text-[#A36316] dark:bg-amber-950/40 dark:text-amber-300',
+                Icon: PenTool,
+                text: 'Know when to drop or keep the silent -e when adding endings',
+              },
+              {
+                tone: 'bg-[#E2EFE8] text-[#2D6A4F] dark:bg-emerald-950/40 dark:text-emerald-300',
+                Icon: Shuffle,
+                text: 'Move from Nepali S-O-V to natural English S-V-O word order',
+              },
+              {
+                tone: 'bg-[#F8E7E3] text-[#9E2A2B] dark:bg-[#9E2A2B]/20 dark:text-[#F87171]',
+                Icon: MessageSquare,
+                text: 'Hold a short clinic conversation using what you learned',
+              },
+            ].map((goal, idx) => {
+              const GoalIcon = goal.Icon;
+              return (
+                <div key={idx} className="flex items-start gap-3.5">
+                  <span className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${goal.tone}`}>
+                    <GoalIcon className="w-4 h-4" />
+                  </span>
+                  <p className="text-sm sm:text-[15px] text-[#1C1917] dark:text-[#F5F2EB] leading-snug pt-1.5 m-0">
+                    {goal.text}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        <button
+          type="button"
+          onClick={() => setShowIntroCover(false)}
+          className="w-full min-h-[54px] rounded-2xl bg-[#9E2A2B] hover:bg-[#872223] text-white font-semibold text-base flex items-center justify-center gap-2.5 shadow-sm transition-colors"
+        >
+          <Play className="w-4 h-4 fill-current" />
+          <span>Start lecture</span>
+        </button>
+        <div className="mt-3 text-center text-xs text-[#6E685F] dark:text-[#A8A29E]">
+          ↓ Available offline
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="w-full max-w-[82rem] mx-auto px-[0.625rem] sm:px-[1rem] lg:px-[1.5rem] py-[0.875rem] sm:py-[1.25rem] pb-24">
-      {/* Top Action Bar: Back to All Lectures (Left) + Lecture Progress % Bar & Responsive Mistake Notes / Cheat Sheet (Right) */}
+      {/* Top Action Bar */}
       <div className="mb-4 sm:mb-5">
-        {/* .lm-head: back · eyebrow + serif title · tools · progress ring · phone menu */}
         {(() => {
           const uniqueDoneSteps = new Set(completedSteps);
           const lectureProgressPercent = isCompleted
             ? 100
             : Math.min(100, Math.round((uniqueDoneSteps.size / 5) * 100));
           const ringLen = 2 * Math.PI * 14;
-          const levelName =
-            lecture.level === 'C1' ? 'Advanced' : lecture.level === 'B2' ? 'Workplace' : 'Foundation';
           return (
             <header className="flex items-center gap-2.5 md:gap-3.5 mb-3 md:mb-4">
               <button
@@ -1286,32 +1476,30 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
                 title="Back to all lectures"
                 className="ibtn !rounded-full"
               >
-                <ArrowLeft className="w-5 h-5" />
+                <ChevronLeft className="w-5 h-5" />
               </button>
               <div className="flex-1 min-w-0">
                 <div className="text-[11px] font-bold tracking-[0.1em] uppercase text-[#9E2A2B] dark:text-[#F87171] truncate">
-                  Lecture {String(lecture.lectureNumber).padStart(2, '0')} · {lecture.level} {levelName}
-                  {isCompleted && <span className="text-[#2D6A4F] dark:text-emerald-400"> · Completed</span>}
+                  LECTURE {String(lecture.lectureNumber).padStart(2, '0')} · {lecture.level} {levelName.toUpperCase()}
+                  {isCompleted && <span className="text-[#2D6A4F] dark:text-emerald-400"> · COMPLETED</span>}
                 </div>
-                <h1 className="serif m-0 text-[17px] md:text-2xl leading-[1.2] text-[#1C1917] dark:text-[#F5F2EB] truncate">
+                <h1 className="serif m-0 text-[18px] md:text-[26px] font-bold leading-[1.18] text-[#1C1917] dark:text-[#F5F2EB] truncate">
                   {lecture.title}
                 </h1>
-                <p
-                  className={`hidden md:block m-0 text-sm muted truncate ${isFullNepali ? 'np' : ''}`}
-                >
-                  {isFullNepali ? lecture.nepaliTitle : lecture.subtitle}
+                <p className="hidden md:block m-0 text-xs sm:text-sm text-[#6E685F] dark:text-[#A8A29E] truncate font-nepali">
+                  {lecture.nepaliTitle}
                 </p>
               </div>
 
               <div className="hidden lg:flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setShowScratchpadDrawer((prev) => !prev)}
-                  aria-pressed={showScratchpadDrawer}
-                  className={`btn btn-g btn-sm xl:hidden ${showScratchpadDrawer ? '!border-[#2D6A4F] !text-[#1F5C3D]' : ''}`}
+                  onClick={() => setShowIntroCover(true)}
+                  className="btn btn-g btn-sm"
+                  title="View lecture overview"
                 >
-                  <FileText className="w-4 h-4" />
-                  My notes{scratchpadDraft.trim() ? ' ✓' : ''}
+                  <BookOpen className="w-4 h-4" />
+                  Overview
                 </button>
                 <button
                   type="button"
@@ -1329,27 +1517,27 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
               </div>
 
               <svg
-                width="46"
-                height="46"
+                width="44"
+                height="44"
                 viewBox="0 0 36 36"
                 role="img"
                 aria-label={`Lecture progress ${lectureProgressPercent}%`}
                 className="shrink-0"
               >
-                <circle cx="18" cy="18" r="14" fill="none" strokeWidth="4" className="stroke-[#EFE9DD] dark:stroke-[#2E2924]" />
+                <circle cx="18" cy="18" r="14" fill="none" strokeWidth="3.5" className="stroke-[#EFE9DD] dark:stroke-[#2E2924]" />
                 <circle
                   cx="18"
                   cy="18"
                   r="14"
                   fill="none"
-                  stroke="#2D6A4F"
-                  strokeWidth="4"
+                  stroke="#9E2A2B"
+                  strokeWidth="3.5"
                   strokeLinecap="round"
                   strokeDasharray={`${(lectureProgressPercent / 100) * ringLen} ${ringLen}`}
                   transform="rotate(-90 18 18)"
                   style={{ transition: 'stroke-dasharray .4s' }}
                 />
-                <text x="18" y="21.5" textAnchor="middle" fontSize="9" fontWeight="700" className="fill-[#1C1917] dark:fill-[#F5F2EB]">
+                <text x="18" y="21" textAnchor="middle" fontSize="8.5" fontWeight="700" className="fill-[#1C1917] dark:fill-[#F5F2EB]">
                   {lectureProgressPercent}%
                 </text>
               </svg>
@@ -1367,7 +1555,7 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
           );
         })()}
 
-        {/* Phone menu: bottom sheet with blurred backdrop (artifact SHEETS) */}
+        {/* Phone menu: bottom sheet */}
         {showMobileOverflowMenu && (
           <div
             role="dialog"
@@ -1380,10 +1568,18 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
               <span aria-hidden="true" className="w-10 h-[5px] rounded-full bg-[#DFD7C8] dark:bg-[#3A332D] self-center mb-1" />
               {[
                 {
+                  key: 'overview',
+                  tone: 'i-crim',
+                  Icon: BookOpen,
+                  title: 'Lecture overview',
+                  sub: 'See learning goals & summary card',
+                  onClick: () => setShowIntroCover(true),
+                },
+                {
                   key: 'notes',
                   tone: 'i-ochre',
                   Icon: FileText,
-                  title: 'My notes',
+                  title: 'My lecture notes',
                   sub: scratchpadDraft.trim() ? 'Saved · personal scratchpad for this lecture' : 'Personal scratchpad for this lecture',
                   onClick: () => setShowScratchpadDrawer((prev) => !prev),
                 },
@@ -1411,7 +1607,7 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
                     onClick();
                     setShowMobileOverflowMenu(false);
                   }}
-                  className={`flex items-center gap-3.5 min-h-[64px] text-left ${i > 0 ? 'border-t border-[#EFE9DD] dark:border-[#2E2924]' : ''}`}
+                  className={`flex items-center gap-3.5 min-h-[60px] text-left ${i > 0 ? 'border-t border-[#EFE9DD] dark:border-[#2E2924]' : ''}`}
                 >
                   <span className={`ico sm ${tone}`}>
                     <Icon className="w-[18px] h-[18px]" />
@@ -1427,35 +1623,21 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
           </div>
         )}
 
-        {/* Persistent Personal Lecture Notes Scratchpad Drawer */}
+        {/* Mobile/Tablet Scratchpad Drawer */}
         {showScratchpadDrawer && (
           <div className="mb-5 card p-5 space-y-3 xl:hidden">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <div className="flex items-center gap-2 text-xs font-semibold text-[#2D6A4F] dark:text-emerald-400">
-                  <FileText className="w-4 h-4" />
-                  <span>Personal Lecture Notes Scratchpad (Auto-Saved & Included on Printable Study Sheet)</span>
-                </div>
-                <p className="text-xs text-[#57534E] dark:text-[#A8A29E] mt-0.5">
-                  Jot down your own Nepali-English grammar reminders, silent-letter memory tricks, or pronunciation cues for Lecture {String(lecture.lectureNumber).padStart(2, '0')}.
-                </p>
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-sm font-bold text-[#1C1917] dark:text-[#F5F2EB]">
+                My lecture notes
               </div>
-              <div className="flex items-center gap-2">
-                {scratchpadSavedAt && (
-                  <span className="font-ipa text-[11px] text-[#2D6A4F] dark:text-emerald-400 font-semibold">
-                    ✓ Auto-saved ({scratchpadSavedAt})
-                  </span>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setShowScratchpadDrawer(false)}
-                  className="p-1.5 rounded-lg text-[#57534E] hover:text-[#1C1917] dark:hover:text-[#F5F2EB]"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => setShowScratchpadDrawer(false)}
+                className="p-1.5 rounded-lg text-[#57534E] hover:text-[#1C1917] dark:hover:text-[#F5F2EB]"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
-
             <textarea
               rows={3}
               value={scratchpadDraft}
@@ -1467,8 +1649,8 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
                   setScratchpadSavedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
                 }
               }}
-              placeholder="Write your personal notes for this lecture here (e.g., Remember: in 'knight', K and GH are silent; Nepali SOV -> English SVO)..."
-              className="w-full p-3.5 rounded-xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] text-xs sm:text-sm text-[#1C1917] dark:text-[#F5F2EB] focus:outline-none focus:border-[#2D6A4F]"
+              placeholder="Write your personal notes for this lecture here..."
+              className="w-full p-3.5 rounded-xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] text-xs sm:text-sm text-[#1C1917] dark:text-[#F5F2EB] focus:outline-none focus:border-[#9E2A2B]"
             />
           </div>
         )}
@@ -1478,7 +1660,7 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
           <div className="mb-5">{renderMistakeNotesSection()}</div>
         )}
 
-        {/* 5-Step Stepper: icon dots joined by a progress line; Done / Now / Next on wider screens */}
+        {/* 5-Step Stepper matching PDF: circular icon + label + STEP 1..5 */}
         {(() => {
           const doneCount = MODULE_TABS.filter(
             (t) => isCompleted || completedSteps.includes(t.step)
@@ -1490,68 +1672,56 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
             >
               <div
                 aria-hidden="true"
-                className="absolute left-[10%] right-[10%] top-[1.1875rem] sm:top-6 h-0.5 bg-[#E6E0D4] dark:bg-[#2E2924]"
+                className="absolute left-[10%] right-[10%] top-[1.25rem] sm:top-[1.375rem] h-[2px] bg-[#E6E0D4] dark:bg-[#2E2924]"
               />
               <div
                 aria-hidden="true"
-                className="absolute left-[10%] top-[1.1875rem] sm:top-6 h-0.5 bg-[#2D6A4F] transition-all duration-500"
-                style={{ width: `${(Math.min(4, doneCount) / 4) * 80}%` }}
+                className="absolute left-[10%] top-[1.25rem] sm:top-[1.375rem] h-[2px] bg-[#2D6A4F] transition-all duration-500"
+                style={{ width: `${(Math.min(4, Math.max(activeModule, doneCount)) / 4) * 80}%` }}
               />
               {MODULE_TABS.map((tab) => {
                 const isActive = activeModule === tab.step;
-                const isStepDone = isCompleted || completedSteps.includes(tab.step);
-                const statusLabel = isActive ? 'Now' : isStepDone ? 'Done' : 'Next';
+                const isStepDone = isCompleted || completedSteps.includes(tab.step) || tab.step < activeModule;
                 const TabIcon = tab.Icon;
                 return (
                   <button
                     key={tab.step}
                     type="button"
                     aria-current={isActive ? 'step' : undefined}
-                    aria-label={`Step ${tab.number}: ${tab.label} (${statusLabel})`}
                     onClick={() => {
                       speechService.triggerHaptic('light');
                       goToModule(tab.step);
                     }}
-                    className="group relative flex flex-col items-center gap-1 min-h-[3.5rem] px-0.5 text-center"
+                    className="group relative flex flex-col items-center gap-1 px-0.5 text-center"
                   >
                     <span
-                      className={`relative w-[2.375rem] h-[2.375rem] sm:w-12 sm:h-12 rounded-full flex items-center justify-center transition-all duration-200 ${
+                      className={`relative w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center transition-all duration-200 ${
                         isActive
-                          ? 'bg-[#9E2A2B] text-white shadow-[0_0_0_4px_#F8E7E3] dark:shadow-[0_0_0_4px_rgba(158,42,43,0.3)]'
+                          ? 'bg-[#9E2A2B] text-white shadow-[0_0_0_5px_#F8E7E3] dark:shadow-[0_0_0_5px_rgba(158,42,43,0.3)]'
                           : isStepDone
                           ? 'bg-[#2D6A4F] text-white'
                           : 'bg-white dark:bg-[#1F1C18] border border-[#DFD7C8] dark:border-[#3A332D] text-[#6E685F] dark:text-[#A8A29E] group-hover:border-[#9E2A2B] group-hover:text-[#9E2A2B]'
                       }`}
                     >
                       {isStepDone && !isActive ? (
-                        <Check className="w-4 h-4 sm:w-5 sm:h-5" strokeWidth={3} />
+                        <Check className="w-4 h-4 sm:w-5 sm:h-5" strokeWidth={2.75} />
+                      ) : tab.step === 0 && !isStepDone ? (
+                        <span className="font-serif font-bold text-base">T</span>
                       ) : (
                         <TabIcon className="w-4 h-4 sm:w-5 sm:h-5" />
                       )}
                     </span>
                     <span
-                      className={`text-[0.6875rem] sm:text-sm font-bold leading-tight ${
+                      className={`text-[11px] sm:text-xs font-bold leading-tight mt-0.5 ${
                         isActive
                           ? 'text-[#9E2A2B] dark:text-[#F87171]'
-                          : 'text-[#3D342B] dark:text-[#D6CFC4]'
+                          : 'text-[#1C1917] dark:text-[#F5F2EB]'
                       }`}
                     >
-                      <span className="md:hidden">{tab.shortLabel}</span>
-                      <span className="hidden md:inline">{tab.label}</span>
+                      {tab.shortLabel}
                     </span>
-                    <span
-                      className={`hidden md:block text-[0.625rem] font-extrabold uppercase tracking-[0.08em] ${
-                        isActive
-                          ? 'text-[#9E2A2B] dark:text-[#F87171]'
-                          : isStepDone
-                          ? 'text-[#1F5C3D] dark:text-emerald-400'
-                          : 'text-[#8C857B]'
-                      }`}
-                    >
-                      {statusLabel}
-                    </span>
-                    <span className="hidden lg:block text-[0.6875rem] leading-snug text-[#6E685F] dark:text-[#A8A29E] max-w-[11rem]">
-                      {tab.description}
+                    <span className="hidden sm:block text-[10px] font-bold uppercase tracking-[0.08em] text-[#8C857B] dark:text-[#A8A29E]">
+                      STEP {tab.step + 1}
                     </span>
                   </button>
                 );
@@ -1561,809 +1731,832 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
         })()}
       </div>
 
-      {/* .lm-body: step content + 330px sticky rail on wide screens */}
+      {/* Main Layout: Step Content + 330px Sticky Right Rail on XL screens */}
       <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_330px] xl:gap-7 xl:items-start">
       <div className="min-w-0">
       {/* ===================================================================== */}
-      {/* MODULE A: VOCABULARY & SILENT-LETTER PHONICS (10 WORDS PER BATCH)     */}
+      {/* MODULE A (STEP 1): SWIPEABLE VOCABULARY & PHONICS FLASHCARD           */}
       {/* ===================================================================== */}
-      {activeModule === 0 && (
-        <div className="space-y-6 animate-fade-up">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 card p-[1rem] sm:p-[1.25rem]">
-            <div>
-              <h2 className="fluid-title-lg font-bold text-[#1C1917] dark:text-[#F5F2EB]">
-                01. Vocabulary & Silent-Letter Phonics
+      {activeModule === 0 && (() => {
+        const totalWords = allStepOneWords.length;
+        const safeIdx = Math.min(Math.max(0, currentVocabIdx), Math.max(0, totalWords - 1));
+        const item = allStepOneWords[safeIdx] || allStepOneWords[0];
+        const prevItem = safeIdx > 0 ? allStepOneWords[safeIdx - 1] : null;
+        const nextItem = safeIdx < totalWords - 1 ? allStepOneWords[safeIdx + 1] : null;
+        const isSaved = item ? savedWordIds.includes(item.id) : false;
+        const isWordMastered = item ? masteredWordIds.includes(item.id) : false;
+        const isNormalSpeaking = item ? speakingId === `${item.id}-normal` : false;
+        const isSlowSpeaking = item ? speakingId === `${item.id}-slow` : false;
+        const isSentenceSpeaking = item ? speakingId === `${item.id}-sentence` : false;
+        const isMasked = item ? selfTestMaskWords && !unmaskedWordIds[item.id] : false;
+        const masteredInLectureCount = allStepOneWords.filter((w) => masteredWordIds.includes(w.id)).length;
+
+        const vocabSwipe = makeSwipeHandlers(
+          () => setCurrentVocabIdx((i) => Math.min(totalWords - 1, i + 1)),
+          () => setCurrentVocabIdx((i) => Math.max(0, i - 1))
+        );
+
+        return (
+          <div className="space-y-5 animate-fade-up">
+            {/* Step Header Row */}
+            <div className="flex items-baseline justify-between gap-2">
+              <h2 className="serif text-xl sm:text-2xl font-bold text-[#1C1917] dark:text-[#F5F2EB] m-0">
+                Vocabulary &amp; phonics
               </h2>
-              <p className="text-xs sm:text-sm text-[#57534E] dark:text-[#A8A29E] mt-0.5">
-                Crimson dotted letters are <strong>silent letters</strong>—written in spelling, silent in speech.
-              </p>
+              <span className="text-xs font-medium text-[#6E685F] dark:text-[#A8A29E]">
+                Step 1 of 5
+              </span>
             </div>
-            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+
+            {/* Progress Bar + Word Counter */}
+            <div className="flex items-center gap-3">
+              <div className="flex-1 h-1.5 rounded-full bg-[#EFE9DD] dark:bg-[#2E2924] overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-[#9E2A2B] transition-all duration-300"
+                  style={{ width: `${totalWords > 0 ? ((safeIdx + 1) / totalWords) * 100 : 0}%` }}
+                />
+              </div>
+              <span className="font-ipa text-xs font-bold text-[#6E685F] dark:text-[#A8A29E] shrink-0">
+                {safeIdx + 1} / {totalWords}
+              </span>
+            </div>
+
+            {/* Swipe Hint + Self-test Toggle */}
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs text-[#6E685F] dark:text-[#A8A29E] inline-flex items-center gap-1.5">
+                <ArrowRight className="w-3.5 h-3.5" />
+                Swipe the card for next / previous
+              </span>
               <button
                 type="button"
                 onClick={() => {
                   setSelfTestMaskWords((prev) => !prev);
                   setUnmaskedWordIds({});
                 }}
-                className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
+                className={`min-h-[34px] px-3.5 py-1 rounded-full border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
                   selfTestMaskWords
                     ? 'border-[#9E2A2B] bg-[#9E2A2B] text-white'
-                    : 'border-[#E7E0D6] dark:border-[#2E2924] bg-[#FAF7F2] dark:bg-[#141210] text-[#1C1917] dark:text-[#F5F2EB] hover:border-[#9E2A2B]'
+                    : 'border-[#E7E0D6] dark:border-[#2E2924] bg-white dark:bg-[#1F1C18] text-[#1C1917] dark:text-[#F5F2EB] hover:border-[#9E2A2B]'
                 }`}
               >
                 {selfTestMaskWords ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
-                <span>{selfTestMaskWords ? 'Show All Words' : 'Self-Test Word Mask'}</span>
+                <span>Self-test</span>
               </button>
             </div>
-          </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            {visibleStepOneWords.map((item: VocabularyItem, index: number) => {
-              const isSaved = savedWordIds.includes(item.id);
-              const isWordMastered = masteredWordIds.includes(item.id);
-              const isNormalSpeaking = speakingId === `${item.id}-normal`;
-              const isSlowSpeaking = speakingId === `${item.id}-slow`;
-              const isSentenceSpeaking = speakingId === `${item.id}-sentence`;
-              const showNepaliForWord =
-                showWordMeaningsByDefault || Boolean(revealedNepaliWordIds[item.id]);
-              const englishTip = ENGLISH_USAGE_TIPS[item.id];
-              const isMasked = selfTestMaskWords && !unmaskedWordIds[item.id];
-
-              return (
-                <article
-                  key={item.id}
-                  className="card p-4 sm:p-5 flex flex-col justify-between gap-2.5"
-                >
-                  <div className="space-y-2.5">
-                    {/* Compact Header Row: Word Number · POS · Silent Rule + Mastered Checkmark & Icon-Only Bookmark */}
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="text-xs text-[#57534E] dark:text-[#A8A29E] truncate">
-                        <span className="font-ipa font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
-                          {String(index + 1).padStart(2, '0')}
-                        </span>
-                        <span className="mx-1.5" aria-hidden="true">·</span>
-                        <span>{item.partOfSpeech}</span>
-                        <span className="mx-1.5" aria-hidden="true">·</span>
-                        <span className="text-[#9E2A2B] dark:text-[#F87171] font-medium">
-                          {item.silentLettersSummary}
-                        </span>
-                      </div>
-
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        {onToggleMasteredWord && (
-                          <button
-                            type="button"
-                            onClick={() => onToggleMasteredWord(item.id)}
-                            aria-label={isWordMastered ? 'Unmark mastered word' : 'Mark word as mastered'}
-                            title={
-                              isWordMastered
-                                ? 'Mastered! Counts toward 50 Words Mastered badge'
-                                : 'Mark word as Mastered'
-                            }
-                            className={`min-h-[36px] px-2.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1 transition-colors ${
-                              isWordMastered
-                                ? 'border-[#2D6A4F] bg-[#2D6A4F] text-white'
-                                : 'border-[#E7E0D6] dark:border-[#2E2924] text-[#57534E] dark:text-[#A8A29E] hover:border-[#2D6A4F]'
-                            }`}
-                          >
-                            <Check className="w-3.5 h-3.5" />
-                            <span className="hidden sm:inline">
-                              {isWordMastered ? 'Mastered' : 'Master'}
-                            </span>
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => onToggleSaveWord(item.id)}
-                          aria-label={isSaved ? 'Remove bookmark' : 'Bookmark word'}
-                          title={isSaved ? 'Bookmarked' : 'Bookmark word'}
-                          className={`min-h-[36px] min-w-[36px] rounded-xl border flex items-center justify-center transition-colors shrink-0 ${
-                            isSaved
-                              ? 'border-[#9E2A2B]/40 bg-[#9E2A2B]/10 text-[#9E2A2B] dark:text-[#F87171]'
-                              : 'border-[#E7E0D6] dark:border-[#2E2924] text-[#57534E] dark:text-[#A8A29E] hover:text-[#9E2A2B]'
-                          }`}
-                        >
-                          {isSaved ? (
-                            <BookmarkCheck className="w-4 h-4" />
-                          ) : (
-                            <Bookmark className="w-4 h-4" />
-                          )}
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Headword + IPA on Left | Compact 1.0x & 0.65x Audio Controls on Right */}
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex flex-wrap items-baseline gap-2 min-w-0">
-                        {isMasked ? (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setUnmaskedWordIds((prev) => ({ ...prev, [item.id]: true }))
-                            }
-                            className="px-3 py-1 rounded-lg bg-[#FAF7F2] dark:bg-[#141210] border border-dashed border-[#9E2A2B] text-xs font-semibold text-[#9E2A2B] dark:text-[#F87171]"
-                          >
-                            Tap to Reveal Word
-                          </button>
-                        ) : (
-                          <WordPhoneticsPopover
-                            word={item.word}
-                            ipa={item.ipa}
-                            partOfSpeech={item.partOfSpeech}
-                            nepaliMeaning={item.nepaliMeaning}
-                            silentLettersSummary={item.silentLettersSummary}
-                            englishExample={item.englishExample}
-                            segments={item.segments}
-                            isSaved={isSaved}
-                            preferredSpeechRate={preferredSpeechRate}
-                            onToggleSave={() => onToggleSaveWord(item.id)}
-                          >
-                            <button
-                              type="button"
-                              title="Tap for instant phonetics & silent-letter card"
-                              className="text-2xl sm:text-3xl font-bold tracking-tight text-[#1C1917] dark:text-[#F5F2EB] text-left hover:opacity-85 transition-opacity"
-                            >
-                              {item.segments && item.segments.length > 0
-                                ? item.segments.map((seg, idx) =>
-                                    seg.silent ? (
-                                      <span
-                                        key={idx}
-                                        title="Silent letter (not pronounced)"
-                                        className="text-[#9E2A2B] dark:text-[#F87171] bg-[#9E2A2B]/10 dark:bg-[#9E2A2B]/25 underline decoration-dotted decoration-2 underline-offset-4 px-0.5 rounded"
-                                      >
-                                        {seg.text}
-                                      </span>
-                                    ) : (
-                                      <span key={idx}>{seg.text}</span>
-                                    )
-                                  )
-                                : item.word}
-                            </button>
-                          </WordPhoneticsPopover>
-                        )}
-                        <span className="font-ipa text-xs sm:text-sm text-[#57534E] dark:text-[#A8A29E]">
-                          {item.ipa}
-                        </span>
-                      </div>
-
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleSpeak(item.word, `${item.id}-normal`, preferredSpeechRate)
-                          }
-                          title="Tap to listen (1.0x)"
-                          className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-all ${
-                            isNormalSpeaking
-                              ? 'bg-[#9E2A2B] text-white'
-                              : 'bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] text-[#1C1917] dark:text-[#F5F2EB] hover:border-[#9E2A2B]'
-                          }`}
-                        >
-                          <Volume2 className="w-3.5 h-3.5 text-[#9E2A2B] dark:text-[#F87171]" />
-                          <span className="font-ipa">1.0x</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => handleSpeak(item.word, `${item.id}-slow`, 0.6)}
-                          title="Slow phonics pitch (0.65x)"
-                          className={`min-h-[38px] px-2.5 py-1.5 rounded-xl text-xs font-medium inline-flex items-center gap-1 transition-all ${
-                            isSlowSpeaking
-                              ? 'bg-[#D97706] text-white'
-                              : 'bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] text-[#57534E] dark:text-[#A8A29E] hover:border-[#D97706]'
-                          }`}
-                        >
-                          <Turtle className="w-3.5 h-3.5 text-[#D97706]" />
-                          <span className="font-ipa text-[11px]">0.65x</span>
-                        </button>
-
-                        {languageMode === 'english-only' && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setRevealedNepaliWordIds((prev) => ({
-                                ...prev,
-                                [item.id]: !prev[item.id],
-                              }))
-                            }
-                            title={showNepaliForWord ? 'Hide Nepali' : 'Show Nepali Meaning'}
-                            className="min-h-[38px] min-w-[38px] rounded-xl border border-[#E7E0D6] dark:border-[#2E2924] flex items-center justify-center text-[#57534E] dark:text-[#A8A29E]"
-                          >
-                            {showNepaliForWord ? (
-                              <EyeOff className="w-3.5 h-3.5" />
-                            ) : (
-                              <Eye className="w-3.5 h-3.5" />
-                            )}
-                          </button>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Concise Nepali Meaning Line */}
-                    {showNepaliForWord && (
-                      <div className="flex items-baseline gap-2 py-1.5 border-t border-b border-[#E7E0D6]/70 dark:border-[#2E2924]">
-                        <span className="font-nepali text-sm font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
-                          {item.nepaliMeaning}
-                        </span>
-                        {isFullNepali && item.nepaliTransliteration && (
-                          <span className="font-nepali text-xs text-[#D97706] dark:text-amber-400">
-                            ({item.nepaliTransliteration})
-                          </span>
-                        )}
-                      </div>
-                    )}
-
-                    {/* Concise Example Sentence + Mini Audio Button */}
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="space-y-0.5">
-                        <p className="text-xs sm:text-sm font-medium text-[#1C1917] dark:text-[#F5F2EB] leading-snug">
-                          “{item.englishExample}”
-                        </p>
-                        {isFullNepali && (
-                          <p className="font-nepali text-xs text-[#57534E] dark:text-[#A8A29E]">
-                            “{item.nepaliExampleTranslation}”
-                          </p>
-                        )}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          handleSpeak(item.englishExample, `${item.id}-sentence`, preferredSpeechRate)
-                        }
-                        aria-label="Listen to example sentence"
-                        className={`min-h-[32px] min-w-[32px] rounded-lg border flex items-center justify-center shrink-0 transition-colors ${
-                          isSentenceSpeaking
-                            ? 'bg-[#9E2A2B] text-white border-[#9E2A2B]'
-                            : 'border-[#E7E0D6] dark:border-[#2E2924] text-[#57534E] hover:text-[#9E2A2B]'
-                        }`}
-                      >
-                        <Volume2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Most Important Takeaway: Prominent Phonics Tip Box (Hairline Border) */}
-                  <div className="p-3 rounded-xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924]">
-                    {englishTip && !isFullNepali ? (
-                      <p className="text-xs sm:text-sm text-[#1C1917] dark:text-[#F5F2EB] leading-relaxed">
-                        <strong className="text-[#9E2A2B] dark:text-[#F87171]">Phonics Tip: </strong>
-                        {englishTip}
-                      </p>
-                    ) : (
-                      <p className="font-nepali text-xs sm:text-sm text-[#1C1917] dark:text-[#F5F2EB] leading-relaxed">
-                        <strong className="text-[#9E2A2B] dark:text-[#F87171]">Phonics Tip: </strong>
-                        {item.usageTipNepali}
-                      </p>
-                    )}
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-
-          {/* Load More Words (+10) Batch Footer */}
-          {visibleVocabCount < allStepOneWords.length && (
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 p-4 rounded-2xl bg-white dark:bg-[#1F1C18] border border-[#E7E0D6] dark:border-[#2E2924]">
-              <div className="text-xs sm:text-sm text-[#57534E] dark:text-[#A8A29E]">
-                Showing <span className="font-ipa font-semibold text-[#1C1917] dark:text-[#F5F2EB]">{visibleStepOneWords.length}</span> of{' '}
-                <span className="font-ipa font-semibold text-[#1C1917] dark:text-[#F5F2EB]">{allStepOneWords.length.toLocaleString()}</span> section vocabulary words
-              </div>
-              <button
-                type="button"
-                onClick={() => setVisibleVocabCount((prev) => prev + 10)}
-                className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 rounded-xl bg-[#1C1917] dark:bg-[#F5F2EB] text-white dark:text-[#1C1917] text-xs font-semibold hover:bg-[#9E2A2B] dark:hover:bg-[#9E2A2B] dark:hover:text-white transition-colors inline-flex items-center justify-center gap-2"
+            {/* Single Swipeable Flashcard (PDF Pages 1 & 2) */}
+            {item && (
+              <article
+                {...vocabSwipe}
+                className="card p-5 sm:p-7 space-y-5 select-none cursor-grab active:cursor-grabbing transition-shadow hover:shadow-md"
               >
-                <Plus className="w-4 h-4" />
-                <span>Load More Words (+10)</span>
-              </button>
-            </div>
-          )}
-
-          {/* Clean Section Vocabulary Bank Card */}
-          <div className="card p-5 sm:p-6 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div>
-                <div className="font-ipa text-xs font-semibold text-[#9E2A2B] dark:text-[#F87171]">
-                  Section {String(lecture.lectureNumber).padStart(2, '0')} Vocabulary Bank
-                </div>
-                <h3 className="text-lg font-semibold text-[#1C1917] dark:text-[#F5F2EB] mt-0.5">
-                  { lecture.category } · {sectionBankWords.length.toLocaleString()} Words
-                </h3>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
-                <button
-                  onClick={() => setShowExtendedBank((prev) => !prev)}
-                  className="min-h-[40px] px-4 py-2 rounded-xl border border-[#E7E0D6] dark:border-[#2E2924] bg-[#FAF7F2] dark:bg-[#141210] text-xs font-semibold text-[#1C1917] dark:text-[#F5F2EB] hover:border-[#9E2A2B]"
-                >
-                  {showExtendedBank ? 'Hide Word Bank' : 'Search Section Word Bank'}
-                </button>
-                {onOpenSectionDictionary && (
+                {/* Top Meta Row: #01 · Noun + Bookmark */}
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs text-[#6E685F] dark:text-[#A8A29E]">
+                    <span className="font-ipa font-bold text-[#1C1917] dark:text-[#F5F2EB]">
+                      #{String(safeIdx + 1).padStart(2, '0')}
+                    </span>
+                    <span className="px-2.5 py-0.5 rounded-full bg-[#F5F1E8] dark:bg-[#2A2520] text-[#57534E] dark:text-[#D6CFC4] font-medium">
+                      {item.partOfSpeech}
+                    </span>
+                  </div>
                   <button
-                    onClick={() => onOpenSectionDictionary(lecture.lectureNumber)}
-                    className="min-h-[40px] px-4 py-2 rounded-xl bg-[#1C1917] dark:bg-[#F5F2EB] text-white dark:text-[#1C1917] text-xs font-semibold inline-flex items-center gap-1.5"
+                    type="button"
+                    onClick={() => onToggleSaveWord(item.id)}
+                    aria-label={isSaved ? 'Remove bookmark' : 'Bookmark word'}
+                    className={`w-10 h-10 rounded-full border flex items-center justify-center transition-colors ${
+                      isSaved
+                        ? 'border-[#9E2A2B]/40 bg-[#F8E7E3] text-[#9E2A2B] dark:bg-[#9E2A2B]/20 dark:text-[#F87171]'
+                        : 'border-[#E7E0D6] dark:border-[#2E2924] text-[#6E685F] hover:text-[#9E2A2B]'
+                    }`}
                   >
-                    <BookMarked className="w-3.5 h-3.5" />
-                    <span>Open in Dictionary</span>
+                    {isSaved ? <BookmarkCheck className="w-4 h-4" /> : <Bookmark className="w-4 h-4" />}
                   </button>
-                )}
-              </div>
-            </div>
-
-            {showExtendedBank && (
-              <div className="pt-4 border-t border-[#E7E0D6] dark:border-[#2E2924] space-y-4">
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-                  <div className="relative flex-1">
-                    <Search className="w-4 h-4 text-[#57534E] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      type="text"
-                      value={bankQuery}
-                      onChange={(e) => {
-                        setBankQuery(e.target.value);
-                        setBankPage(1);
-                      }}
-                      placeholder={`Search Lecture ${String(lecture.lectureNumber).padStart(2, '0')} vocabulary...`}
-                      className="w-full min-h-[40px] pl-10 pr-4 py-2 rounded-xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] text-xs sm:text-sm"
-                    />
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    <div className="flex items-center gap-1 p-1 bg-[#FAF7F2] dark:bg-[#141210] rounded-xl border border-[#E7E0D6] dark:border-[#2E2924]">
-                      {(
-                        [
-                          { id: 'all', label: 'All' },
-                          { id: 'silent', label: 'Silent Letters' },
-                          { id: 'saved', label: 'Saved' },
-                        ] as const
-                      ).map((tab) => (
-                        <button
-                          key={tab.id}
-                          type="button"
-                          onClick={() => {
-                            setBankCategoryFilter(tab.id);
-                            setBankPage(1);
-                          }}
-                          className={`min-h-[32px] px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors ${
-                            bankCategoryFilter === tab.id
-                              ? 'bg-white dark:bg-[#1F1C18] text-[#9E2A2B] dark:text-[#F87171] shadow-xs'
-                              : 'text-[#57534E] dark:text-[#A8A29E]'
-                          }`}
-                        >
-                          {tab.label}
-                        </button>
-                      ))}
-                    </div>
-
-                    <div className="flex items-center gap-1.5 text-xs font-ipa shrink-0">
-                      <button
-                        onClick={() => setBankPage((p) => Math.max(1, p - 1))}
-                        disabled={bankPage <= 1}
-                        className="min-h-[34px] px-2.5 py-1 rounded-lg border border-[#E7E0D6] dark:border-[#2E2924] disabled:opacity-40"
-                      >
-                        Prev
-                      </button>
-                      <span>
-                        {bankPage}/{bankTotalPages}
-                      </span>
-                      <button
-                        onClick={() => setBankPage((p) => Math.min(bankTotalPages, p + 1))}
-                        disabled={bankPage >= bankTotalPages}
-                        className="min-h-[34px] px-2.5 py-1 rounded-lg border border-[#E7E0D6] dark:border-[#2E2924] disabled:opacity-40"
-                      >
-                        Next
-                      </button>
-                    </div>
-                  </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {currentBankSlice.map((bw) => {
-                    const saved = savedWordIds.includes(bw.id);
-                    return (
-                      <div
-                        key={bw.id}
-                        className="p-3.5 rounded-xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] flex flex-col justify-between gap-2"
-                      >
-                        <div>
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-semibold text-sm text-[#1C1917] dark:text-[#F5F2EB]">
-                              {bw.word}
-                            </span>
-                            <div className="flex items-center gap-1">
-                              <button
-                                onClick={() =>
-                                  speechService.speak(bw.word, { rate: preferredSpeechRate })
-                                }
-                                className="p-1.5 rounded-lg hover:bg-black/5 dark:hover:bg-white/10 text-[#9E2A2B]"
-                                title="Listen"
-                              >
-                                <Volume2 className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                onClick={() => onToggleSaveWord(bw.id)}
-                                className={`p-1.5 rounded-lg ${
-                                  saved ? 'text-[#9E2A2B]' : 'text-[#57534E]'
-                                }`}
-                                title="Bookmark word"
-                              >
-                                {saved ? (
-                                  <BookmarkCheck className="w-3.5 h-3.5" />
-                                ) : (
-                                  <Bookmark className="w-3.5 h-3.5" />
-                                )}
-                              </button>
-                            </div>
-                          </div>
-                          <div className="font-ipa text-[11px] text-[#57534E] dark:text-[#A8A29E]">
-                            {bw.ipa} · {bw.partOfSpeech}
-                          </div>
-                          {languageMode !== 'english-only' && (
-                            <div className="font-nepali text-xs font-medium text-[#1C1917] dark:text-[#F5F2EB] mt-1">
-                              {bw.nepaliMeaning}
-                            </div>
-                          )}
-                        </div>
-                        <div className="text-[11px] text-[#57534E] dark:text-[#A8A29E] italic">
-                          “{bw.englishExample}”
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Step 01 navigation is handled by the unified Sticky Bottom Action Bar */}
-        </div>
-      )}
-
-      {/* ===================================================================== */}
-      {/* MODULE B: PRONUNCIATION GUIDE & LIVE MICROPHONE PRACTICE              */}
-      {/* ===================================================================== */}
-      {activeModule === 1 && (
-        <div className="space-y-6 animate-fade-up">
-          <div className="card p-[1rem] sm:p-[1.25rem]">
-            <h2 className="fluid-title-lg font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
-              02. Syllable Breakdown, Simplified Phonetics & Voice Check ({lecture.moduleB_pronunciation.length} Words)
-            </h2>
-            <p className="text-xs sm:text-sm text-[#57534E] dark:text-[#A8A29E] mt-1">
-              Tap the syllable blocks to hear how each word breaks down. Capitalized blocks show <strong>primary stress</strong>. Use the microphone button to practice speaking aloud.
-            </p>
-            {micError && (
-              <div className="mt-3 p-3 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-200 flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0" />
-                <span>{micError}</span>
-              </div>
-            )}
-          </div>
-
-          <div className="space-y-4">
-            {lecture.moduleB_pronunciation.map((item: PronunciationItem) => {
-              const isListening = listeningWordId === item.id;
-              const micResult = micResults[item.id];
-              const englishRule = ENGLISH_PRONUNCIATION_RULES[item.id];
-
-              return (
-                <div
-                  key={item.id}
-                  className="card p-5 sm:p-6"
-                >
-                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-                    <div className="lg:col-span-7 space-y-4">
-                      {/* Artifact "SAY THIS WORD" dark card */}
-                      <section className="relative overflow-hidden rounded-[22px] bg-[#1C1917] text-[#F5F2EB] dark:bg-[#F5F2EB] dark:text-[#1C1917] px-[18px] py-[22px] flex flex-col items-center gap-3 text-center">
-                        <div
-                          aria-hidden="true"
-                          className="absolute w-[260px] h-[260px] rounded-full border border-white/10 shadow-[0_0_0_30px_rgba(255,255,255,0.03)] -top-[120px] -right-[90px] dark:border-black/10"
-                        />
-                        <span className="text-[11px] font-bold tracking-[0.12em] text-[#E9C77B] dark:text-[#8C6527]">SAY THIS WORD</span>
-                        <h3 className="serif m-0 text-[40px] md:text-[48px] leading-[1.1]">{item.word}</h3>
-                        <span className="mono text-[#C9C1B4] dark:text-[#57534E]">
-                          {item.ipa} · {item.syllables.length} {item.syllables.length === 1 ? 'syllable' : 'syllables'}
-                        </span>
-                        <div className="grid grid-cols-2 gap-2 w-full max-w-[420px]">
-                          <button
-                            type="button"
-                            onClick={() => handleSpeak(item.word, `${item.id}-pron-norm`, preferredSpeechRate)}
-                            className="btn !min-h-[50px] bg-[#F5F2EB] text-[#1C1917] hover:bg-white dark:bg-[#1C1917] dark:text-[#F5F2EB]"
-                          >
-                            <Volume2 className="w-[18px] h-[18px]" />
-                            Normal
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleSpeak(item.word, `${item.id}-pron-slow`, 0.55)}
-                            className="btn !min-h-[50px] bg-[#2A2520] text-[#F5F2EB] hover:bg-[#3A332C] dark:bg-[#E6E0D4] dark:text-[#1C1917]"
-                          >
-                            <Turtle className="w-[18px] h-[18px]" />
-                            Slow 0.6×
-                          </button>
-                        </div>
-                      </section>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-4 rounded-xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924]">
-                        <div>
-                          <div className="text-[11px] text-[#57534E] dark:text-[#A8A29E] mb-2">
-                            Tap Syllables (CAPS = Stressed Syllable)
-                          </div>
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            {item.syllables.map((syl, sIdx) => {
-                              const isStressed = sIdx === item.stressedSyllableIndex;
-                              return (
-                                <React.Fragment key={sIdx}>
-                                  <button
-                                    onClick={() => handleSpeak(item.word, `${item.id}-syl-${sIdx}`, 0.65)}
-                                    className={`min-h-[44px] px-3.5 rounded-xl text-[15px] border transition-transform active:scale-95 ${
-                                      isStressed
-                                        ? 'bg-[#9E2A2B] border-[#9E2A2B] text-white font-bold'
-                                        : 'bg-white dark:bg-[#1F1C18] border-[#E6E0D4] dark:border-[#2E2924] text-[#1C1917] dark:text-[#F5F2EB]'
-                                    }`}
-                                  >
-                                    {isStressed ? syl.toUpperCase() : syl}
-                                  </button>
-                                  {sIdx < item.syllables.length - 1 && (
-                                    <span className="text-[#57534E] font-bold">·</span>
-                                  )}
-                                </React.Fragment>
-                              );
-                            })}
-                          </div>
-                        </div>
-
-                        <div>
-                          <div className="text-[11px] text-[#57534E] dark:text-[#A8A29E] mb-1">
-                            Sounds Like (Simplified Phonetics)
-                          </div>
-                          <div className="font-ipa text-base font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
-                            “{item.simplifiedPhonetic}”
-                          </div>
-                          {languageMode !== 'english-only' && (
-                            <div className="font-nepali text-xs font-medium text-[#D97706] dark:text-amber-400 mt-0.5">
-                              Sound cue: {item.nepaliPhoneticHint}
-                            </div>
-                          )}
-                          <div className="text-xs text-[#57534E] dark:text-[#A8A29E] mt-1">
-                            Avoid: <span className="line-through">{item.commonMispronunciation}</span>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="lg:col-span-5 space-y-3">
-                      <div className="p-4 rounded-xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924]">
-                        <div className="text-xs font-semibold text-[#9E2A2B] dark:text-[#F87171] mb-1">
-                          Rule: {item.ruleTitle}
-                        </div>
-                        {englishRule && !isFullNepali ? (
-                          <p className="text-xs sm:text-sm text-[#57534E] dark:text-[#A8A29E] leading-relaxed">
-                            {englishRule}
-                          </p>
-                        ) : (
-                          <p className="font-nepali text-xs sm:text-sm text-[#57534E] dark:text-[#A8A29E]">
-                            {item.ruleExplanationNepali}
-                          </p>
-                        )}
-                      </div>
-
-                      <div className="p-4 rounded-xl border border-[#E7E0D6] dark:border-[#2E2924] flex flex-col gap-3">
-                        <div className="flex items-center justify-between gap-2">
-                          <div>
-                            <div className="text-xs font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
-                              Live Pronunciation Check
-                            </div>
-                            <div className="text-xs text-[#57534E] dark:text-[#A8A29E]">
-                              Tap the mic and say “{item.word}” aloud
-                            </div>
-                          </div>
-                          <button
-                            onClick={() => handleMicPractice(item)}
-                            disabled={isListening}
-                            className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 ${
-                              isListening
-                                ? 'bg-[#D97706] text-white'
-                                : 'bg-[#1C1917] dark:bg-[#F5F2EB] text-white dark:text-[#1C1917] hover:opacity-90'
-                            }`}
-                          >
-                            <Mic className="w-4 h-4" />
-                            <span>{isListening ? 'Listening... Speak Now' : 'Tap to Speak'}</span>
-                          </button>
-                        </div>
-
-                        {micResult && (
-                          <div
-                            className={`p-3 rounded-lg border text-xs ${
-                              micResult.passed
-                                ? 'bg-emerald-50/80 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800 text-emerald-950 dark:text-emerald-200'
-                                : 'bg-amber-50/80 dark:bg-amber-950/40 border-amber-300 dark:border-amber-800 text-amber-950 dark:text-amber-200'
-                            }`}
-                          >
-                            <div className="flex items-center justify-between font-semibold mb-1">
-                              <span className="inline-flex items-center gap-1.5">
-                                {micResult.passed ? (
-                                  <CheckCircle2 className="w-4 h-4 text-[#2D6A4F] dark:text-emerald-400" />
-                                ) : (
-                                  <AlertCircle className="w-4 h-4 text-[#D97706]" />
-                                )}
-                                <span>{micResult.passed ? 'Matched!' : 'Keep Practicing'}</span>
-                              </span>
-                              <span className="font-ipa">Match: {micResult.score}%</span>
-                            </div>
-                            <p>{isFullNepali ? micResult.feedbackNepali : micResult.feedbackEnglish}</p>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Step 02 navigation is handled by the unified Sticky Bottom Action Bar */}
-        </div>
-      )}
-
-      {/* ===================================================================== */}
-      {/* MODULE C: SPELLING RULES, AUDIO DICTATION BEE & QUIZZES               */}
-      {/* ===================================================================== */}
-      {activeModule === 2 && (
-        <div className="space-y-6 animate-fade-up">
-          {/* Spelling Rule Master Card */}
-          <div className="card p-[1rem] sm:p-[1.5rem]">
-            <div className="text-xs font-medium text-[#9E2A2B] dark:text-[#F87171] mb-1">
-              03. Core Orthographic Rule
-            </div>
-            <h2 className="fluid-title-lg font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
-              {lecture.moduleC_spelling.ruleTitle}
-            </h2>
-            {isFullNepali && (
-              <p className="font-nepali text-[0.875rem] sm:text-[1rem] leading-snug font-medium text-[#57534E] dark:text-[#A8A29E] mt-1">
-                {lecture.moduleC_spelling.nepaliRuleTitle}
-              </p>
-            )}
-
-            <div className="p-4 rounded-xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] my-4">
-              <div className="text-[11px] text-[#57534E] dark:text-[#A8A29E] mb-1">
-                Spelling Formula
-              </div>
-              <div className="font-ipa text-sm font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
-                {lecture.moduleC_spelling.formula}
-              </div>
-            </div>
-
-            {ENGLISH_SPELLING_EXPLANATIONS[lecture.id] && !isFullNepali ? (
-              <p className="text-sm sm:text-base text-[#1C1917] dark:text-[#F5F2EB] whitespace-pre-line leading-relaxed mb-6">
-                {ENGLISH_SPELLING_EXPLANATIONS[lecture.id]}
-              </p>
-            ) : (
-              <p className="font-nepali text-sm sm:text-base text-[#1C1917] dark:text-[#F5F2EB] whitespace-pre-line mb-6">
-                {lecture.moduleC_spelling.nepaliExplanation}
-              </p>
-            )}
-
-            <div className="overflow-x-auto border border-[#E7E0D6] dark:border-[#2E2924] rounded-xl mb-5">
-              <table className="w-full text-left border-collapse text-sm">
-                <thead>
-                  <tr className="bg-[#FAF7F2] dark:bg-[#141210] border-b border-[#E7E0D6] dark:border-[#2E2924] text-xs text-[#57534E] dark:text-[#A8A29E]">
-                    <th className="py-3 px-4 font-semibold">Base Word</th>
-                    <th className="py-3 px-4 font-semibold">Pattern / Rule</th>
-                    <th className="py-3 px-4 font-semibold text-[#2D6A4F] dark:text-emerald-400">
-                      Correct Spelling
-                    </th>
-                    <th className="py-3 px-4 font-semibold text-[#9E2A2B] dark:text-[#F87171]">
-                      Common Error
-                    </th>
-                    {languageMode !== 'english-only' && (
-                      <th className="py-3 px-4 font-semibold">Nepali Note</th>
-                    )}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#E7E0D6] dark:divide-[#2E2924]">
-                  {lecture.moduleC_spelling.examples.map((ex, idx) => (
-                    <tr key={idx}>
-                      <td className="py-3 px-4 font-ipa font-medium">{ex.baseWord}</td>
-                      <td className="py-3 px-4 text-xs text-[#57534E] dark:text-[#A8A29E]">
-                        {ex.transformation}
-                      </td>
-                      <td className="py-3 px-4 font-ipa font-semibold text-[#2D6A4F] dark:text-emerald-400">
-                        ✓ {ex.correctSpelling}
-                      </td>
-                      <td className="py-3 px-4 font-ipa text-[#9E2A2B] dark:text-[#F87171] line-through">
-                        {ex.commonWrongSpelling}
-                      </td>
-                      {languageMode !== 'english-only' && (
-                        <td className="py-3 px-4 font-nepali text-xs sm:text-sm">
-                          {ex.nepaliMeaning}
-                        </td>
-                      )}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            {lecture.moduleC_spelling.exceptions.length > 0 && (
-              <div className="p-4 rounded-xl bg-amber-50/60 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60">
-                <div className="text-xs font-semibold text-[#D97706] dark:text-amber-400 mb-1.5">
-                  Important Exceptions to Watch Out For:
-                </div>
-                <ul className="space-y-1 text-xs sm:text-sm text-[#1C1917] dark:text-[#F5F2EB]">
-                  {lecture.moduleC_spelling.exceptions.map((exc, i) => (
-                    <li key={i}>• {exc}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </div>
-
-          {/* ================================================================= */}
-          {/* INTERACTIVE AUDIO DICTATION & SPELLING BEE LAB (IN LECTUREPLAYER) */}
-          {/* ================================================================= */}
-          {currentDictationWord && (
-            <div className="card p-[1rem] sm:p-[1.5rem] space-y-5">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E7E0D6] dark:border-[#2E2924] pb-4">
+                {/* Headword with Silent Letters in Crimson Dotted Underline */}
                 <div>
-                  <div className="flex items-center gap-2 text-xs font-semibold text-[#9E2A2B] dark:text-[#F87171]">
-                    <Headphones className="w-4 h-4" />
-                    <span>Interactive Audio Dictation & Spelling Bee</span>
+                  {isMasked ? (
+                    <button
+                      type="button"
+                      onClick={() => setUnmaskedWordIds((prev) => ({ ...prev, [item.id]: true }))}
+                      className="px-4 py-2.5 rounded-xl bg-[#FAF7F2] dark:bg-[#141210] border border-dashed border-[#9E2A2B] text-sm font-semibold text-[#9E2A2B] dark:text-[#F87171]"
+                    >
+                      Tap to reveal word
+                    </button>
+                  ) : (
+                    <h3 className="serif text-[40px] sm:text-[52px] font-bold leading-[1.08] tracking-tight text-[#1C1917] dark:text-[#F5F2EB] m-0">
+                      {item.segments && item.segments.length > 0
+                        ? item.segments.map((seg, idx) =>
+                            seg.silent ? (
+                              <span
+                                key={idx}
+                                title="Silent letter (not pronounced)"
+                                className="text-[#9E2A2B] dark:text-[#F87171] underline decoration-dotted decoration-2 underline-offset-8"
+                              >
+                                {seg.text}
+                              </span>
+                            ) : (
+                              <span key={idx}>{seg.text}</span>
+                            )
+                          )
+                        : item.word}
+                    </h3>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-2.5 mt-2.5">
+                    <span className="font-ipa text-sm sm:text-base text-[#6E685F] dark:text-[#A8A29E]">
+                      {item.ipa}
+                    </span>
+                    {item.silentLettersSummary && (
+                      <span className="px-2.5 py-0.5 rounded-full bg-[#F8E7E3] dark:bg-[#9E2A2B]/25 text-[#9E2A2B] dark:text-[#F87171] text-xs font-semibold">
+                        {item.silentLettersSummary}
+                      </span>
+                    )}
                   </div>
-                  <h3 className="fluid-title-lg font-semibold text-[#1C1917] dark:text-[#F5F2EB] mt-0.5">
-                    Listen to the Word Audio & Type the Exact Spelling
-                  </h3>
-                  <p className="text-xs sm:text-sm text-[#57534E] dark:text-[#A8A29E]">
-                    Tap play to hear the word, type its spelling including any silent letters, and get instant letter-by-letter feedback.
+                </div>
+
+                {/* Audio Speed Buttons: 1.0x Natural + 0.65x Careful */}
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => handleSpeak(item.word, `${item.id}-normal`, preferredSpeechRate)}
+                    className={`min-h-[42px] px-4 py-2 rounded-full text-xs sm:text-sm font-semibold inline-flex items-center gap-2 border transition-all ${
+                      isNormalSpeaking
+                        ? 'bg-[#9E2A2B] text-white border-[#9E2A2B]'
+                        : 'bg-white dark:bg-[#141210] border-[#DFD7C8] dark:border-[#3A332D] text-[#1C1917] dark:text-[#F5F2EB] hover:border-[#9E2A2B]'
+                    }`}
+                  >
+                    <Volume2 className="w-4 h-4" />
+                    <span>1.0× Natural</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSpeak(item.word, `${item.id}-slow`, 0.65)}
+                    className={`min-h-[42px] px-4 py-2 rounded-full text-xs sm:text-sm font-semibold inline-flex items-center gap-2 border transition-all ${
+                      isSlowSpeaking
+                        ? 'bg-[#D97706] text-white border-[#D97706]'
+                        : 'bg-white dark:bg-[#141210] border-[#DFD7C8] dark:border-[#3A332D] text-[#1C1917] dark:text-[#F5F2EB] hover:border-[#D97706]'
+                    }`}
+                  >
+                    <Volume2 className="w-4 h-4" />
+                    <span>0.65× Careful</span>
+                  </button>
+                </div>
+
+                {/* Nepali Meaning Box */}
+                {languageMode !== 'english-only' && (
+                  <div className="p-3.5 sm:p-4 rounded-2xl bg-[#F6F2E9] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924]">
+                    <span className="font-nepali text-sm sm:text-base font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
+                      {item.nepaliMeaning}
+                    </span>
+                    {item.nepaliTransliteration && (
+                      <span className="font-nepali text-xs sm:text-sm text-[#6E685F] dark:text-[#A8A29E] ml-2">
+                        (उच्चारण: {item.nepaliTransliteration})
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {/* Warm Gold PHONICS TIP Box */}
+                <div className="p-4 rounded-2xl bg-[#FAF0DC] dark:bg-amber-950/30 border border-[#EED9B3] dark:border-amber-800/50 space-y-1">
+                  <div className="text-[10px] font-extrabold uppercase tracking-[0.1em] text-[#9A5B13] dark:text-amber-400">
+                    PHONICS TIP
+                  </div>
+                  <p className="text-xs sm:text-sm text-[#5C3A10] dark:text-amber-100 leading-relaxed m-0">
+                    {ENGLISH_USAGE_TIPS[item.id] && !isFullNepali
+                      ? ENGLISH_USAGE_TIPS[item.id]
+                      : item.usageTipNepali}
                   </p>
                 </div>
 
-                <div className="font-ipa text-xs sm:text-sm flex items-center gap-3 shrink-0">
-                  <span>
-                    Dictation Score: <strong>{dictationCorrectCount}</strong>/
-                    {lecture.moduleA_vocabulary.length}
-                  </span>
-                  <span className="text-[#D97706] font-semibold">
-                    Streak: {dictationStreak}
-                  </span>
+                {/* EXAMPLE Sentence Box */}
+                <div className="p-4 rounded-2xl bg-white dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] flex items-start justify-between gap-3">
+                  <div className="space-y-1">
+                    <div className="text-[10px] font-extrabold uppercase tracking-[0.1em] text-[#8C857B]">
+                      EXAMPLE
+                    </div>
+                    <p className="text-sm sm:text-[15px] font-semibold text-[#1C1917] dark:text-[#F5F2EB] m-0">
+                      “{item.englishExample}”
+                    </p>
+                    {languageMode !== 'english-only' && (
+                      <p className="font-nepali text-xs sm:text-sm text-[#6E685F] dark:text-[#A8A29E] m-0">
+                        {item.nepaliExampleTranslation}
+                      </p>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleSpeak(item.englishExample, `${item.id}-sentence`, preferredSpeechRate)}
+                    aria-label="Listen to example sentence"
+                    className={`w-9 h-9 rounded-full border flex items-center justify-center shrink-0 transition-colors ${
+                      isSentenceSpeaking
+                        ? 'bg-[#9E2A2B] text-white border-[#9E2A2B]'
+                        : 'border-[#E7E0D6] dark:border-[#2E2924] text-[#57534E] hover:border-[#9E2A2B]'
+                    }`}
+                  >
+                    <Volume2 className="w-4 h-4" />
+                  </button>
                 </div>
+
+                {/* Card Bottom Action Bar: ✓ Mastered | < PREV | NEXT: Word > */}
+                <div className="pt-3 border-t border-[#EFE9DD] dark:border-[#2E2924] flex flex-wrap items-center justify-between gap-2">
+                  {onToggleMasteredWord ? (
+                    <button
+                      type="button"
+                      onClick={() => onToggleMasteredWord(item.id)}
+                      className={`min-h-[40px] px-4 py-2 rounded-full text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-colors ${
+                        isWordMastered
+                          ? 'bg-[#E2EFE8] text-[#1F5C3D] border border-[#B8D8C7] dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800'
+                          : 'bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] text-[#57534E] dark:text-[#A8A29E] hover:border-[#2D6A4F]'
+                      }`}
+                    >
+                      <Check className="w-4 h-4" />
+                      <span>{isWordMastered ? 'Mastered' : 'Mark mastered'}</span>
+                    </button>
+                  ) : <span />}
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={!prevItem}
+                      onClick={() => setCurrentVocabIdx((i) => Math.max(0, i - 1))}
+                      className="min-h-[40px] px-3.5 py-2 rounded-full border border-[#E7E0D6] dark:border-[#2E2924] text-xs font-bold uppercase tracking-wider text-[#6E685F] dark:text-[#A8A29E] disabled:opacity-40 inline-flex items-center gap-1 hover:border-[#1C1917]"
+                    >
+                      <ChevronLeft className="w-3.5 h-3.5" />
+                      <span>PREV</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!nextItem}
+                      onClick={() => setCurrentVocabIdx((i) => Math.min(totalWords - 1, i + 1))}
+                      className="min-h-[40px] px-4 py-2 rounded-full border border-[#E7E0D6] dark:border-[#2E2924] bg-white dark:bg-[#141210] text-xs font-bold text-[#1C1917] dark:text-[#F5F2EB] disabled:opacity-40 inline-flex items-center gap-1.5 hover:border-[#9E2A2B]"
+                    >
+                      <span>NEXT{nextItem ? `: ${nextItem.word}` : ''}</span>
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              </article>
+            )}
+
+            {/* Section Word Bank Horizontal Pills Card (PDF Pages 1 & 2) */}
+            <div className="card p-5 sm:p-6 space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h3 className="serif text-base sm:text-lg font-bold text-[#1C1917] dark:text-[#F5F2EB] m-0">
+                    Section word bank
+                  </h3>
+                  <p className="text-xs text-[#6E685F] dark:text-[#A8A29E] m-0 mt-0.5">
+                    Tap any word to jump to its card · {totalWords} words in this lecture
+                  </p>
+                </div>
+                <span className="px-3 py-1 rounded-full bg-[#E2EFE8] dark:bg-emerald-950/50 text-[#1F5C3D] dark:text-emerald-300 text-xs font-bold shrink-0">
+                  {masteredInLectureCount} mastered
+                </span>
               </div>
 
-              {/* 12-Word Selector Progress Strip */}
-              <div className="flex flex-wrap items-center gap-1.5">
-                {lecture.moduleA_vocabulary.map((w, idx) => {
-                  const status = dictationResultsByWordId[w.id];
-                  const isCurrent = idx === dictationWordIdx;
-                  let pillClass =
-                    'border-[#E7E0D6] dark:border-[#2E2924] bg-[#FAF7F2] dark:bg-[#141210] text-[#57534E] dark:text-[#A8A29E]';
-                  if (status === 'correct') {
-                    pillClass =
-                      'border-[#2D6A4F] bg-emerald-50 dark:bg-emerald-950/50 text-[#2D6A4F] dark:text-emerald-300 font-semibold';
-                  } else if (status === 'wrong') {
-                    pillClass =
-                      'border-[#9E2A2B] bg-red-50 dark:bg-red-950/50 text-[#9E2A2B] dark:text-red-300 font-semibold';
-                  }
-                  if (isCurrent) {
-                    pillClass += ' ring-2 ring-[#9E2A2B]';
-                  }
-
+              <div className="flex flex-wrap items-center gap-2">
+                {visibleStepOneWords.map((w, idx) => {
+                  const isCurrent = idx === safeIdx;
+                  const isDone = masteredWordIds.includes(w.id);
                   return (
                     <button
                       key={w.id}
                       type="button"
-                      onClick={() => handleSelectDictationWord(idx, true)}
-                      className={`min-h-[36px] px-3 py-1 rounded-lg border font-ipa text-xs transition-all inline-flex items-center gap-1 ${pillClass}`}
+                      onClick={() => setCurrentVocabIdx(idx)}
+                      className={`min-h-[36px] px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 border transition-all ${
+                        isCurrent
+                          ? 'bg-[#9E2A2B] text-white border-[#9E2A2B]'
+                          : isDone
+                          ? 'bg-[#E2EFE8]/60 dark:bg-emerald-950/30 border-[#B8D8C7] dark:border-emerald-800 text-[#1F5C3D] dark:text-emerald-300'
+                          : 'bg-[#FAF7F2] dark:bg-[#141210] border-[#E7E0D6] dark:border-[#2E2924] text-[#1C1917] dark:text-[#F5F2EB] hover:border-[#9E2A2B]'
+                      }`}
                     >
-                      <span>Word {String(idx + 1).padStart(2, '0')}</span>
-                      {status === 'correct' && <span>✓</span>}
-                      {status === 'wrong' && <span>✗</span>}
+                      {isDone && <Check className="w-3.5 h-3.5" />}
+                      <span>{w.word}</span>
                     </button>
                   );
                 })}
               </div>
 
-              {/* Dictation Audio Controls + Clues */}
-              <div className="p-5 rounded-xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex flex-wrap items-center gap-2.5">
+              {visibleVocabCount < totalWords && (
+                <button
+                  type="button"
+                  onClick={() => setVisibleVocabCount((prev) => prev + 10)}
+                  className="min-h-[38px] px-4 py-1.5 rounded-full border border-[#DFD7C8] dark:border-[#3A332D] bg-white dark:bg-[#1F1C18] text-xs font-semibold text-[#1C1917] dark:text-[#F5F2EB] hover:border-[#9E2A2B] inline-flex items-center gap-1.5"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Load {Math.min(10, totalWords - visibleVocabCount)} more words</span>
+                </button>
+              )}
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* ===================================================================== */}
+      {/* MODULE B (STEP 2): SWIPEABLE PRONUNCIATION LAB & VOICE CHECK          */}
+      {/* ===================================================================== */}
+      {activeModule === 1 && (() => {
+        const pronList = lecture.moduleB_pronunciation;
+        const totalPron = pronList.length;
+        const safePronIdx = Math.min(Math.max(0, currentPronIdx), Math.max(0, totalPron - 1));
+        const item = pronList[safePronIdx] || pronList[0];
+        const nextPronItem = safePronIdx < totalPron - 1 ? pronList[safePronIdx + 1] : null;
+        const isListening = item ? listeningWordId === item.id : false;
+        const micResult = item ? micResults[item.id] : undefined;
+        const englishRule = item ? ENGLISH_PRONUNCIATION_RULES[item.id] : undefined;
+        const matchingVocab = item
+          ? allStepOneWords.find((v) => v.word.toLowerCase() === item.word.toLowerCase())
+          : undefined;
+
+        const pronSwipe = makeSwipeHandlers(
+          () => setCurrentPronIdx((i) => Math.min(totalPron - 1, i + 1)),
+          () => setCurrentPronIdx((i) => Math.max(0, i - 1))
+        );
+
+        return (
+          <div className="space-y-5 animate-fade-up">
+            {/* Step Header */}
+            <div className="flex items-baseline justify-between gap-2">
+              <h2 className="serif text-xl sm:text-2xl font-bold text-[#1C1917] dark:text-[#F5F2EB] m-0">
+                Pronunciation lab
+              </h2>
+              <span className="text-xs font-medium text-[#6E685F] dark:text-[#A8A29E]">
+                Step 2 of 5
+              </span>
+            </div>
+
+            {/* Word Selector Pills + Swipe Hint */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                {pronList.map((p, idx) => {
+                  const active = idx === safePronIdx;
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => {
+                        setCurrentPronIdx(idx);
+                        setVoiceSelfCheckResult(null);
+                        setVoiceSelfCheckText('');
+                      }}
+                      className={`min-h-[36px] px-4 py-1.5 rounded-full text-xs sm:text-sm font-semibold border transition-all ${
+                        active
+                          ? 'bg-[#9E2A2B] text-white border-[#9E2A2B]'
+                          : 'bg-white dark:bg-[#1F1C18] border-[#E7E0D6] dark:border-[#2E2924] text-[#1C1917] dark:text-[#F5F2EB] hover:border-[#9E2A2B]'
+                      }`}
+                    >
+                      {p.word}
+                    </button>
+                  );
+                })}
+              </div>
+              <span className="text-xs text-[#6E685F] dark:text-[#A8A29E] inline-flex items-center gap-1.5">
+                <ArrowRight className="w-3.5 h-3.5" />
+                Swipe the card for the next word
+              </span>
+            </div>
+
+            {micError && (
+              <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-200 flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{micError}</span>
+              </div>
+            )}
+
+            {/* Swipeable 2-Column Pronunciation Card (PDF Pages 3 & 4) */}
+            {item && (
+              <div
+                {...pronSwipe}
+                className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch select-none cursor-grab active:cursor-grabbing"
+              >
+                {/* Left Dark Espresso Card: SAY THIS WORD */}
+                <section className="lg:col-span-5 relative overflow-hidden rounded-[24px] bg-[#1C1917] text-[#F5F2EB] p-6 sm:p-7 flex flex-col items-center justify-between gap-4 text-center">
+                  <div
+                    aria-hidden="true"
+                    className="absolute w-[240px] h-[240px] rounded-full border border-white/10 -top-[110px] -right-[80px] pointer-events-none"
+                  />
+                  <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#E9C77B]">
+                    SAY THIS WORD
+                  </span>
+
+                  <div>
+                    <h3 className="serif m-0 text-[44px] sm:text-[52px] font-bold leading-[1.08]">
+                      {matchingVocab?.segments && matchingVocab.segments.length > 0
+                        ? matchingVocab.segments.map((seg, idx) =>
+                            seg.silent ? (
+                              <span
+                                key={idx}
+                                className="text-[#F87171] underline decoration-dotted decoration-2 underline-offset-8"
+                              >
+                                {seg.text}
+                              </span>
+                            ) : (
+                              <span key={idx}>{seg.text}</span>
+                            )
+                          )
+                        : item.word}
+                    </h3>
+                    <div className="font-ipa text-xs sm:text-sm text-[#C9C1B4] mt-2">
+                      {item.ipa} · {item.syllables.length} {item.syllables.length === 1 ? 'syllable' : 'syllables'}
+                    </div>
+                  </div>
+
+                  {/* Speed Selector Pills: 0.5x | 0.75x | 1.0x */}
+                  <div className="inline-flex items-center p-1 rounded-full bg-[#2A2520] border border-white/10">
+                    {([0.5, 0.75, 1] as const).map((spd) => (
+                      <button
+                        key={spd}
+                        type="button"
+                        onClick={() => {
+                          setPronCardSpeed(spd);
+                          handleSpeak(item.word, `${item.id}-spd-${spd}`, spd);
+                        }}
+                        className={`px-3 py-1 rounded-full text-xs font-bold transition-colors ${
+                          pronCardSpeed === spd
+                            ? 'bg-[#9E2A2B] text-white'
+                            : 'text-[#C9C1B4] hover:text-white'
+                        }`}
+                      >
+                        {spd === 1 ? '1.0×' : `${spd}×`}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Normal + Slow 0.6x Buttons */}
+                  <div className="grid grid-cols-2 gap-2.5 w-full">
+                    <button
+                      type="button"
+                      onClick={() => handleSpeak(item.word, `${item.id}-pron-norm`, pronCardSpeed)}
+                      className="min-h-[46px] rounded-full bg-[#F5F2EB] text-[#1C1917] font-semibold text-xs sm:text-sm inline-flex items-center justify-center gap-2 hover:bg-white transition-colors"
+                    >
+                      <Volume2 className="w-4 h-4" />
+                      <span>Normal</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSpeak(item.word, `${item.id}-pron-slow`, 0.6)}
+                      className="min-h-[46px] rounded-full bg-[#2E2924] text-[#F5F2EB] border border-white/10 font-semibold text-xs sm:text-sm inline-flex items-center justify-center gap-2 hover:bg-[#3A332C] transition-colors"
+                    >
+                      <Volume2 className="w-4 h-4" />
+                      <span>Slow 0.6×</span>
+                    </button>
+                  </div>
+                </section>
+
+                {/* Right Light Card: TAP SYLLABLES + SOUNDS LIKE / AVOID + RULE */}
+                <section className="lg:col-span-7 card p-5 sm:p-6 flex flex-col justify-between gap-4">
+                  <div>
+                    <div className="text-[10px] font-extrabold uppercase tracking-[0.1em] text-[#8C857B] mb-2.5">
+                      TAP SYLLABLES · CAPS = STRESS
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {item.syllables.map((syl, sIdx) => {
+                        const isStressed = sIdx === item.stressedSyllableIndex;
+                        return (
+                          <button
+                            key={sIdx}
+                            type="button"
+                            onClick={() => handleSpeak(item.word, `${item.id}-syl-${sIdx}`, 0.65)}
+                            className={`min-h-[42px] px-4 py-2 rounded-xl text-sm font-bold border transition-transform active:scale-95 ${
+                              isStressed
+                                ? 'bg-[#9E2A2B] border-[#9E2A2B] text-white'
+                                : 'bg-[#FAF7F2] dark:bg-[#141210] border-[#E7E0D6] dark:border-[#2E2924] text-[#1C1917] dark:text-[#F5F2EB]'
+                            }`}
+                          >
+                            {isStressed ? syl.toUpperCase() : syl}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* 2-Col SOUNDS LIKE vs AVOID */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3 border-t border-[#EFE9DD] dark:border-[#2E2924]">
+                    <div>
+                      <div className="text-[10px] font-extrabold uppercase tracking-[0.1em] text-[#8C857B]">
+                        SOUNDS LIKE
+                      </div>
+                      <div className="serif text-lg font-bold text-[#1C1917] dark:text-[#F5F2EB] mt-0.5">
+                        “{item.simplifiedPhonetic}”
+                      </div>
+                      {languageMode !== 'english-only' && (
+                        <div className="font-nepali text-xs text-[#6E685F] dark:text-[#A8A29E] mt-0.5">
+                          {item.nepaliPhoneticHint}
+                        </div>
+                      )}
+                    </div>
+                    <div>
+                      <div className="text-[10px] font-extrabold uppercase tracking-[0.1em] text-[#8C857B]">
+                        AVOID
+                      </div>
+                      <div className="text-sm font-semibold text-[#9E2A2B] dark:text-[#F87171] line-through mt-1">
+                        {item.commonMispronunciation}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Warm Gold Rule Box */}
+                  <div className="p-4 rounded-2xl bg-[#FAF0DC] dark:bg-amber-950/30 border border-[#EED9B3] dark:border-amber-800/50 space-y-1">
+                    <div className="text-xs font-bold text-[#7C470E] dark:text-amber-300">
+                      Rule: {item.ruleTitle}
+                    </div>
+                    <p className="text-xs sm:text-sm text-[#5C3A10] dark:text-amber-100 leading-relaxed m-0">
+                      {englishRule && !isFullNepali ? englishRule : item.ruleExplanationNepali}
+                    </p>
+                  </div>
+                </section>
+              </div>
+            )}
+
+            {/* Pagination Dots + NEXT Word Link */}
+            <div className="flex items-center justify-between gap-2 px-1">
+              <span className="w-16" />
+              <div className="flex items-center gap-1.5">
+                {pronList.map((p, idx) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    aria-label={`Go to word ${idx + 1}`}
+                    onClick={() => setCurrentPronIdx(idx)}
+                    className={`h-2 rounded-full transition-all ${
+                      idx === safePronIdx
+                        ? 'w-6 bg-[#9E2A2B]'
+                        : 'w-2 bg-[#DFD7C8] dark:bg-[#3A332D]'
+                    }`}
+                  />
+                ))}
+              </div>
+              <button
+                type="button"
+                disabled={!nextPronItem}
+                onClick={() => setCurrentPronIdx((i) => Math.min(totalPron - 1, i + 1))}
+                className="text-xs font-bold text-[#1C1917] dark:text-[#F5F2EB] disabled:opacity-30 inline-flex items-center gap-1 hover:text-[#9E2A2B]"
+              >
+                <span>NEXT {nextPronItem ? nextPronItem.word : ''}</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            {/* VOICE CHECK Card (PDF Pages 3 & 4) */}
+            {item && (
+              <section className="card p-6 sm:p-8 flex flex-col items-center text-center space-y-3">
+                <div className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-[#8C857B]">
+                  VOICE CHECK
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleMicPractice(item)}
+                  disabled={isListening}
+                  aria-label={`Tap and say ${item.word}`}
+                  className={`w-16 h-16 sm:w-20 sm:h-20 rounded-full flex items-center justify-center text-white shadow-[0_0_0_8px_#F8E7E3] dark:shadow-[0_0_0_8px_rgba(158,42,43,0.25)] transition-transform active:scale-95 ${
+                    isListening ? 'bg-[#D97706] animate-pulse' : 'bg-[#9E2A2B] hover:bg-[#872223]'
+                  }`}
+                >
+                  <Mic className="w-7 h-7 sm:w-8 sm:h-8" />
+                </button>
+                <div className="serif text-base sm:text-lg font-bold text-[#1C1917] dark:text-[#F5F2EB] pt-1">
+                  {isListening ? 'Listening... speak now' : `Tap and say “${item.word}”`}
+                </div>
+
+                {micResult && (
+                  <div
+                    className={`max-w-md w-full p-3.5 rounded-2xl border text-xs sm:text-sm ${
+                      micResult.passed
+                        ? 'bg-[#E2EFE8] dark:bg-emerald-950/40 border-[#B8D8C7] text-[#1F5C3D] dark:text-emerald-200'
+                        : 'bg-[#FAF0DC] dark:bg-amber-950/40 border-[#EED9B3] text-[#7C470E] dark:text-amber-200'
+                    }`}
+                  >
+                    <div className="font-bold mb-0.5">
+                      {micResult.passed ? '✓ Clear pronunciation!' : 'Keep practicing'} ({micResult.score}% match)
+                    </div>
+                    <div>{isFullNepali ? micResult.feedbackNepali : micResult.feedbackEnglish}</div>
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setShowVoiceTextFallback((prev) => !prev)}
+                  className="text-xs text-[#6E685F] dark:text-[#A8A29E] underline underline-offset-4 hover:text-[#9E2A2B]"
+                >
+                  No mic? Type what you said for a self-check.
+                </button>
+
+                {showVoiceTextFallback && (
+                  <div className="w-full max-w-sm pt-2 flex flex-col sm:flex-row items-center gap-2">
+                    <input
+                      type="text"
+                      value={voiceSelfCheckText}
+                      onChange={(e) => setVoiceSelfCheckText(e.target.value)}
+                      placeholder={`Type how you pronounced "${item.word}"...`}
+                      className="w-full min-h-[40px] px-3.5 py-1.5 rounded-xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] text-xs sm:text-sm text-center"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const cleaned = voiceSelfCheckText.trim().toLowerCase();
+                        const target = item.word.toLowerCase();
+                        const phonetic = item.simplifiedPhonetic.toLowerCase();
+                        if (!cleaned) return;
+                        if (cleaned === target || cleaned === phonetic) {
+                          setVoiceSelfCheckResult(`✓ Great! "${item.word}" sounds like "${item.simplifiedPhonetic}" with silent letters muted.`);
+                        } else {
+                          setVoiceSelfCheckResult(`Tip: Aim for "${item.simplifiedPhonetic}" (${item.ipa}) — avoid "${item.commonMispronunciation}".`);
+                        }
+                      }}
+                      className="min-h-[40px] px-4 py-1.5 rounded-xl bg-[#9E2A2B] text-white text-xs font-semibold shrink-0"
+                    >
+                      Check
+                    </button>
+                  </div>
+                )}
+                {voiceSelfCheckResult && (
+                  <p className="text-xs text-[#2D6A4F] dark:text-emerald-400 font-medium m-0">
+                    {voiceSelfCheckResult}
+                  </p>
+                )}
+              </section>
+            )}
+          </div>
+        );
+      })()}
+
+
+      {/* ===================================================================== */}
+      {/* MODULE C (STEP 3): SPELLING RULES, DICTATION BEE & PATTERN BANK       */}
+      {/* ===================================================================== */}
+      {activeModule === 2 && (() => {
+        const dictationTotal = lecture.moduleA_vocabulary.length;
+        const safeDictIdx = Math.min(Math.max(0, dictationWordIdx), Math.max(0, dictationTotal - 1));
+        const prevDictIdx = safeDictIdx > 0 ? safeDictIdx - 1 : null;
+        const nextDictIdx = safeDictIdx < dictationTotal - 1 ? safeDictIdx + 1 : null;
+
+        const dictationSwipe = makeSwipeHandlers(
+          () => {
+            if (nextDictIdx !== null) handleSelectDictationWord(nextDictIdx, true);
+          },
+          () => {
+            if (prevDictIdx !== null) handleSelectDictationWord(prevDictIdx, true);
+          }
+        );
+
+        const totalQuizzes = spellingQuizzes.length;
+        const safeQuizIdx = Math.min(Math.max(0, currentSpellQuizIdx), Math.max(0, totalQuizzes - 1));
+        const activeQuiz = spellingQuizzes[safeQuizIdx] || spellingQuizzes[0];
+
+        const quizSwipe = makeSwipeHandlers(
+          () => setCurrentSpellQuizIdx((i) => Math.min(totalQuizzes - 1, i + 1)),
+          () => setCurrentSpellQuizIdx((i) => Math.max(0, i - 1))
+        );
+
+        const SILENT_PATTERNS = [
+          {
+            pattern: 'kn-',
+            rule: 'Silent k before n',
+            words: 'knight, knee, knock, know',
+            sample: 'knight, knee, knock',
+            nepaliHint: 'नेपाली उच्चारण: "k" उच्चारण हुँदैन — सिधै "n" बाट सुरु गर्नुहोस्।',
+          },
+          {
+            pattern: 'wr-',
+            rule: 'Silent w before r',
+            words: 'wrist, write, wrong, wrap',
+            sample: 'wrist, write, wrong',
+            nepaliHint: 'नेपाली उच्चारण: "w" मौन हुन्छ — सिधै "r" बाट उच्चारण सुरु गर्नुहोस्।',
+          },
+          {
+            pattern: '-mb',
+            rule: 'Silent b after m',
+            words: 'thumb, climb, comb, debt*',
+            sample: 'thumb, climb, comb',
+            nepaliHint: 'नेपाली उच्चारण: शब्दको अन्त्यमा m पछि आउने "b" मौन रहन्छ।',
+          },
+          {
+            pattern: '-lm',
+            rule: 'Silent l before m',
+            words: 'calm, palm, almond, balm',
+            sample: 'calm, palm, almond',
+            nepaliHint: 'नेपाली उच्चारण: "m" को अगाडि आउने "l" उच्चारण हुँदैन (काम, पाम)।',
+          },
+          {
+            pattern: '-ght',
+            rule: 'Silent gh before t',
+            words: 'knight, light, thought, daughter',
+            sample: 'knight, light, thought',
+            nepaliHint: 'नेपाली उच्चारण: "-ght" मा "gh" पूर्ण रूपमा मौन हुन्छ, केवल "t" सुनिन्छ।',
+          },
+          {
+            pattern: '-gn',
+            rule: 'Silent g before n',
+            words: 'sign, foreign, design, align',
+            sample: 'sign, foreign, design',
+            nepaliHint: 'नेपाली उच्चारण: "n" भन्दा अगाडिको "g" मौन हुन्छ (साइन, फरेन)।',
+          },
+        ];
+
+        const activePattern = SILENT_PATTERNS[selectedPatternIdx] || SILENT_PATTERNS[0];
+
+        const attemptedDictCount = Object.keys(dictationResultsByWordId).length;
+        const dictationAccuracyPct =
+          attemptedDictCount > 0
+            ? Math.round((dictationCorrectCount / attemptedDictCount) * 100)
+            : 75;
+
+        return (
+          <div className="space-y-5 animate-fade-up">
+            {/* Step Header */}
+            <div className="flex items-baseline justify-between gap-2">
+              <h2 className="serif text-xl sm:text-2xl font-bold text-[#1C1917] dark:text-[#F5F2EB] m-0">
+                Spelling &amp; dictation
+              </h2>
+              <span className="text-xs font-medium text-[#6E685F] dark:text-[#A8A29E]">
+                Step 3 of 5
+              </span>
+            </div>
+
+            {/* SPELLING RULE Master Card (PDF Pages 5 & 6) */}
+            <section className="rounded-[24px] bg-[#EFE9DD] dark:bg-[#231F1B] border border-[#E2DACB] dark:border-[#352F29] p-5 sm:p-6 space-y-4">
+              <div>
+                <div className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-[#9E2A2B] dark:text-[#F87171]">
+                  SPELLING RULE
+                </div>
+                <h3 className="serif text-xl sm:text-2xl font-bold text-[#1C1917] dark:text-[#F5F2EB] m-0 mt-1">
+                  The silent “-e” drop vs keep rule
+                </h3>
+                {languageMode !== 'english-only' && (
+                  <p className="font-nepali text-xs sm:text-sm text-[#6E685F] dark:text-[#A8A29E] m-0 mt-1">
+                    स्वर (-ing/-ed) थप्दा अन्तिमको मौन “-e” हट्छ; व्यञ्जन (-ly/-ful/-less) थप्दा रहन्छ।
+                  </p>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div className="rounded-2xl bg-white dark:bg-[#1A1714] border border-[#E7E0D6] dark:border-[#2E2924] p-4 space-y-1.5">
+                  <div className="text-[11px] font-extrabold uppercase tracking-[0.08em] text-[#9E2A2B] dark:text-[#F87171]">
+                    DROP -e <span className="font-normal text-[#6E685F] dark:text-[#A8A29E] lowercase">before -ing, -ed, -able</span>
+                  </div>
+                  <div className="font-ipa text-sm font-bold text-[#1C1917] dark:text-[#F5F2EB]">
+                    write → writing
+                  </div>
+                  <div className="font-ipa text-sm font-bold text-[#1C1917] dark:text-[#F5F2EB]">
+                    argue → argument
+                  </div>
+                </div>
+
+                <div className="rounded-2xl bg-white dark:bg-[#1A1714] border border-[#E7E0D6] dark:border-[#2E2924] p-4 space-y-1.5">
+                  <div className="text-[11px] font-extrabold uppercase tracking-[0.08em] text-[#2D6A4F] dark:text-emerald-400">
+                    KEEP -e <span className="font-normal text-[#6E685F] dark:text-[#A8A29E] lowercase">before -ly, -ful, -less</span>
+                  </div>
+                  <div className="font-ipa text-sm font-bold text-[#1C1917] dark:text-[#F5F2EB]">
+                    hope → hopeful
+                  </div>
+                  <div className="font-ipa text-sm font-bold text-[#1C1917] dark:text-[#F5F2EB]">
+                    subtle → subtlety
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            {/* 2-Column Split Grid: Left = Audio Dictation Bee | Right = Quizzes + Pattern Bank + Common Slips */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+              {/* LEFT COLUMN: Audio Dictation Bee (Swipeable) */}
+              {currentDictationWord && (
+                <section
+                  {...dictationSwipe}
+                  className="lg:col-span-6 card p-5 sm:p-6 space-y-4 select-none"
+                >
+                  <div className="flex items-baseline justify-between gap-2">
+                    <div>
+                      <h3 className="serif text-lg sm:text-xl font-bold text-[#1C1917] dark:text-[#F5F2EB] m-0">
+                        Audio dictation bee
+                      </h3>
+                      <p className="text-xs text-[#6E685F] dark:text-[#A8A29E] m-0 mt-0.5">
+                        Listen and type the exact spelling — silent letters included
+                      </p>
+                    </div>
+                    <span className="font-ipa text-xs font-bold text-[#6E685F] dark:text-[#A8A29E] shrink-0">
+                      Word {safeDictIdx + 1} of {dictationTotal}
+                    </span>
+                  </div>
+
+                  {/* Progress Bar + Swipe Hint */}
+                  <div className="flex items-center gap-3">
+                    <div className="flex-1 h-1.5 rounded-full bg-[#EFE9DD] dark:bg-[#2E2924] overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-[#9E2A2B] transition-all duration-300"
+                        style={{ width: `${dictationTotal > 0 ? ((safeDictIdx + 1) / dictationTotal) * 100 : 0}%` }}
+                      />
+                    </div>
+                    <span className="text-[11px] text-[#6E685F] dark:text-[#A8A29E] inline-flex items-center gap-1 shrink-0">
+                      <ArrowRight className="w-3 h-3" />
+                      Swipe for next word
+                    </span>
+                  </div>
+
+                  {/* Audio Buttons Row: Hear word (Crimson) | Slow | Clue */}
+                  <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
                       onClick={() =>
@@ -2373,10 +2566,10 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
                           preferredSpeechRate
                         )
                       }
-                      className="min-h-[44px] px-4 py-2 rounded-xl bg-[#9E2A2B] text-white text-xs sm:text-sm font-semibold hover:bg-[#872223] inline-flex items-center gap-2"
+                      className="min-h-[42px] px-4 py-2 rounded-full bg-[#9E2A2B] hover:bg-[#872223] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors"
                     >
                       <Volume2 className="w-4 h-4" />
-                      <span>Play Word Audio (1.0x)</span>
+                      <span>Hear word</span>
                     </button>
 
                     <button
@@ -2388,1246 +2581,162 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
                           0.6
                         )
                       }
-                      className="min-h-[44px] px-3.5 py-2 rounded-xl bg-white dark:bg-[#1F1C18] border border-[#E7E0D6] dark:border-[#2E2924] text-xs font-semibold text-[#1C1917] dark:text-[#F5F2EB] inline-flex items-center gap-1.5"
+                      className="min-h-[42px] px-4 py-2 rounded-full bg-white dark:bg-[#141210] border border-[#DFD7C8] dark:border-[#3A332D] text-xs sm:text-sm font-semibold text-[#1C1917] dark:text-[#F5F2EB] inline-flex items-center gap-1.5 hover:border-[#9E2A2B]"
                     >
-                      <Turtle className="w-4 h-4 text-[#D97706]" />
-                      <span>Slow Audio (0.65x)</span>
+                      <Volume2 className="w-4 h-4" />
+                      <span>Slow</span>
                     </button>
 
                     <button
                       type="button"
-                      onClick={() =>
-                        handleSpeak(
-                          currentDictationWord.englishExample,
-                          `dictation-sent-${currentDictationWord.id}`,
-                          preferredSpeechRate
-                        )
-                      }
-                      className="min-h-[44px] px-3.5 py-2 rounded-xl bg-white dark:bg-[#1F1C18] border border-[#E7E0D6] dark:border-[#2E2924] text-xs font-medium text-[#57534E] dark:text-[#A8A29E] inline-flex items-center gap-1.5"
+                      onClick={() => setDictationShowHint((prev) => !prev)}
+                      className={`min-h-[42px] px-4 py-2 rounded-full border text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-colors ${
+                        dictationShowHint
+                          ? 'bg-[#FAF0DC] border-[#EED9B3] text-[#7C470E]'
+                          : 'bg-white dark:bg-[#141210] border-[#DFD7C8] dark:border-[#3A332D] text-[#1C1917] dark:text-[#F5F2EB]'
+                      }`}
                     >
-                      <Volume2 className="w-4 h-4 text-[#9E2A2B]" />
-                      <span>Hear in Context Sentence</span>
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>Clue</span>
                     </button>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => setDictationShowHint((prev) => !prev)}
-                    className="min-h-[38px] px-3 py-1.5 rounded-lg border border-[#E7E0D6] dark:border-[#2E2924] bg-white dark:bg-[#1F1C18] text-xs font-medium text-[#57534E] dark:text-[#A8A29E]"
-                  >
-                    {dictationShowHint ? 'Hide Letter Hint' : 'Show First-Letter Hint'}
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-[#E7E0D6] dark:border-[#2E2924] text-xs">
-                  <div>
-                    <span className="text-[#57534E] dark:text-[#A8A29E]">Nepali Meaning: </span>
-                    <strong className="font-nepali text-sm text-[#1C1917] dark:text-[#F5F2EB]">
-                      {currentDictationWord.nepaliMeaning}
-                    </strong>
-                  </div>
-                  <div>
-                    <span className="text-[#57534E] dark:text-[#A8A29E]">Phonics & IPA Clue: </span>
-                    <span className="font-ipa font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
-                      {currentDictationWord.ipa} ({currentDictationWord.partOfSpeech})
-                    </span>{' '}
-                    ·{' '}
-                    <span className="text-[#9E2A2B] dark:text-[#F87171] font-semibold">
-                      {currentDictationWord.silentLettersSummary}
+                  {/* Clue Banner */}
+                  <div className="p-3.5 rounded-2xl bg-[#F6F2E9] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] text-xs sm:text-sm text-[#57534E] dark:text-[#A8A29E]">
+                    <span>
+                      Clue: <strong>{currentDictationWord.word.length} letters</strong> · has a silent letter
                     </span>
+                    {dictationShowHint && (
+                      <span className="ml-2 font-ipa font-bold text-[#9E2A2B] dark:text-[#F87171]">
+                        (Starts with “{currentDictationWord.word.charAt(0).toLowerCase()}” · {currentDictationWord.nepaliMeaning})
+                      </span>
+                    )}
                   </div>
-                </div>
 
-                {dictationShowHint && (
-                  <div className="p-3 rounded-lg bg-white dark:bg-[#1F1C18] border border-[#E7E0D6] dark:border-[#2E2924] font-ipa text-xs text-[#1C1917] dark:text-[#F5F2EB]">
-                    Letter Clue: Starts with <strong>“{currentDictationWord.word.charAt(0)}”</strong> ·{' '}
-                    <strong>{currentDictationWord.word.length} letters</strong> total (
-                    {currentDictationWord.word
-                      .split('')
-                      .map((ch, i) => (i === 0 || i === currentDictationWord.word.length - 1 ? ch : '_'))
-                      .join(' ')}
-                    )
-                  </div>
-                )}
-
-                {/* User Text Input Form */}
-                <form onSubmit={handleCheckDictationSubmit} className="flex flex-col sm:flex-row gap-2.5">
-                  <input
-                    type="text"
-                    value={dictationInput}
-                    onChange={(e) => setDictationInput(e.target.value)}
-                    disabled={dictationChecked}
-                    placeholder="Type the word you heard..."
-                    autoCapitalize="none"
-                    autoComplete="off"
-                    spellCheck={false}
-                    className="flex-1 min-h-[48px] px-4 py-2.5 rounded-xl bg-white dark:bg-[#1F1C18] border border-[#E7E0D6] dark:border-[#2E2924] font-ipa text-base text-[#1C1917] dark:text-[#F5F2EB] focus:outline-none focus:border-[#9E2A2B]"
-                  />
-
-                  {!dictationChecked ? (
+                  {/* Large Centered Input + Full-Width Crimson Check Button */}
+                  <form onSubmit={handleCheckDictationSubmit} className="space-y-3">
+                    <input
+                      type="text"
+                      value={dictationInput}
+                      onChange={(e) => {
+                        setDictationInput(e.target.value);
+                        if (dictationChecked) setDictationChecked(false);
+                      }}
+                      placeholder="type the word..."
+                      autoCapitalize="none"
+                      autoComplete="off"
+                      spellCheck={false}
+                      className="w-full min-h-[54px] px-4 py-3 rounded-2xl bg-white dark:bg-[#141210] border border-[#DFD7C8] dark:border-[#3A332D] serif text-xl sm:text-2xl text-center text-[#1C1917] dark:text-[#F5F2EB] focus:outline-none focus:border-[#9E2A2B]"
+                    />
                     <button
                       type="submit"
                       disabled={!dictationInput.trim()}
-                      className="min-h-[48px] px-6 py-2.5 rounded-xl bg-[#1C1917] dark:bg-[#F5F2EB] text-white dark:text-[#1C1917] text-xs sm:text-sm font-semibold disabled:opacity-40 shrink-0"
+                      className="w-full min-h-[48px] rounded-full bg-[#9E2A2B] hover:bg-[#872223] disabled:opacity-45 text-white font-semibold text-sm transition-colors"
                     >
-                      Check Spelling
+                      Check spelling
                     </button>
-                  ) : (
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setDictationChecked(false);
-                          setDictationInput('');
-                        }}
-                        className="min-h-[48px] px-4 py-2.5 rounded-xl border border-[#E7E0D6] dark:border-[#2E2924] bg-white dark:bg-[#1F1C18] text-xs font-semibold text-[#1C1917] dark:text-[#F5F2EB]"
-                      >
-                        Retry Word
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          handleSelectDictationWord(
-                            (dictationWordIdx + 1) % lecture.moduleA_vocabulary.length,
-                            true
-                          )
-                        }
-                        className="min-h-[48px] px-5 py-2.5 rounded-xl bg-[#9E2A2B] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5"
-                      >
-                        <span>Next Word</span>
-                        <ArrowRight className="w-4 h-4" />
-                      </button>
-                    </div>
-                  )}
-                </form>
+                  </form>
 
-                {/* Instant Character-by-Character Feedback */}
-                {dictationChecked && (
-                  <div
-                    className={`p-4 rounded-xl border space-y-3 ${
-                      dictationInput.trim().toLowerCase() ===
-                      currentDictationWord.word.trim().toLowerCase()
-                        ? 'animate-correct-pop bg-emerald-50/80 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800'
-                        : 'animate-wrong-shake bg-amber-50/80 dark:bg-amber-950/30 border-amber-300 dark:border-amber-800'
-                    }`}
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      {dictationInput.trim().toLowerCase() ===
-                      currentDictationWord.word.trim().toLowerCase() ? (
-                        <div className="flex items-center gap-2 text-sm font-semibold text-[#2D6A4F] dark:text-emerald-400">
-                          <CheckCircle2 className="w-4 h-4" />
-                          <span>Exact Spelling Match! Great ear for silent letters.</span>
-                        </div>
-                      ) : (
-                        <div className="flex items-center gap-2 text-sm font-semibold text-[#9E2A2B] dark:text-[#F87171]">
-                          <XCircle className="w-4 h-4" />
-                          <span>
-                            Spelling Difference Detected (Automatically added to Mistake Notes)
-                          </span>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Letter-by-Letter Diff Comparison */}
-                    <div className="flex flex-wrap items-center gap-4 text-xs">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-[#57534E]">Your Input:</span>
-                        <div className="inline-flex items-center gap-1 font-ipa">
-                          {dictationInput
-                            .trim()
-                            .split('')
-                            .map((ch, idx) => {
-                              const targetCh = currentDictationWord.word.charAt(idx);
-                              const matches =
-                                targetCh && ch.toLowerCase() === targetCh.toLowerCase();
-                              return (
-                                <span
-                                  key={idx}
-                                  className={`px-1.5 py-0.5 rounded font-bold ${
-                                    matches
-                                      ? 'bg-emerald-100 dark:bg-emerald-900/60 text-[#2D6A4F] dark:text-emerald-300'
-                                      : 'bg-red-100 dark:bg-red-900/60 text-[#9E2A2B] dark:text-red-300 underline'
-                                  }`}
-                                >
-                                  {ch}
-                                </span>
-                              );
-                            })}
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-[#57534E]">Target Word (Silent in Crimson):</span>
-                        <span className="text-lg font-bold font-ipa text-[#1C1917] dark:text-[#F5F2EB]">
-                          {currentDictationWord.segments?.map((seg, idx) =>
-                            seg.silent ? (
-                              <span
-                                key={idx}
-                                className="text-[#9E2A2B] dark:text-[#F87171] bg-[#9E2A2B]/15 underline decoration-dotted px-0.5 rounded"
-                              >
-                                {seg.text}
-                              </span>
-                            ) : (
-                              <span key={idx}>{seg.text}</span>
-                            )
-                          )}
-                        </span>
-                      </div>
-                    </div>
-
-                    <p className="text-xs text-[#57534E] dark:text-[#A8A29E]">
-                      <strong className="text-[#1C1917] dark:text-[#F5F2EB]">Phonics Note: </strong>
-                      {ENGLISH_USAGE_TIPS[currentDictationWord.id] && !isFullNepali
-                        ? ENGLISH_USAGE_TIPS[currentDictationWord.id]
-                        : currentDictationWord.usageTipNepali}
-                    </p>
-
-                    {/* Quick Mistake Note Input right inside Dictation Feedback */}
-                    <div className="pt-2 border-t border-[#E7E0D6]/80 dark:border-[#2E2924] flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-                      <input
-                        type="text"
-                        value={dictationNoteDraft}
-                        onChange={(e) => {
-                          setDictationNoteDraft(e.target.value);
-                          setDictationNoteSaved(false);
-                        }}
-                        placeholder={`Add a personal mistake note for "${currentDictationWord.word}" (e.g., remember ${currentDictationWord.silentLettersSummary})...`}
-                        className="flex-1 min-h-[38px] px-3 py-1.5 rounded-lg bg-white dark:bg-[#1F1C18] border border-[#E7E0D6] dark:border-[#2E2924] text-xs text-[#1C1917] dark:text-[#F5F2EB]"
-                      />
-                      <button
-                        type="button"
-                        onClick={handleSaveDictationMistakeNote}
-                        disabled={!dictationNoteDraft.trim()}
-                        className="min-h-[38px] px-4 py-1.5 rounded-lg bg-[#1C1917] dark:bg-[#F5F2EB] text-white dark:text-[#1C1917] text-xs font-semibold disabled:opacity-40 shrink-0"
-                      >
-                        {dictationNoteSaved ? '✓ Saved to Mistake Notes' : 'Save to Mistake Notes'}
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* Interactive Spelling Mini-Quizzes */}
-          <div className="card p-[1rem] sm:p-[1.5rem]">
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
-              <div>
-                <h3 className="fluid-title-lg font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
-                  Interactive Spelling Drills
-                </h3>
-                <p className="text-xs sm:text-sm text-[#57534E] dark:text-[#A8A29E]">
-                  Choose the correct spelling. Any missed item is automatically saved to your Mistake Notes below for re-drilling.
-                </p>
-              </div>
-              <div className="font-ipa text-sm font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
-                Score: {spellingCorrectCount} / {spellingQuizzes.length}
-              </div>
-            </div>
-
-            <div className="space-y-5">
-              {spellingQuizzes.map((quiz, qIdx) => {
-                const selected = spellingAnswers[quiz.id];
-                const isCorrect = selected === quiz.correctAnswer;
-                const englishQuizExpl = ENGLISH_QUIZ_EXPLANATIONS[quiz.id];
-
-                return (
-                  <div
-                    key={quiz.id}
-                    className="p-[1rem] sm:p-[1.25rem] rounded-xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924]"
-                  >
-                    <div className="text-xs text-[#57534E] dark:text-[#A8A29E] mb-1">
-                      Question 0{qIdx + 1} ·{' '}
-                      {quiz.type === 'fill-blank' ? 'Fill in the Blank' : 'Spot the Correct Spelling'}
-                    </div>
-                    <p className="text-[0.9375rem] sm:text-[1rem] font-semibold text-[#1C1917] dark:text-[#F5F2EB] mb-3">
-                      {quiz.promptEnglish}
-                    </p>
-                    {isFullNepali && (
-                      <p className="font-nepali text-sm text-[#57534E] dark:text-[#A8A29E] mb-3">
-                        {quiz.promptNepaliHint}
-                      </p>
-                    )}
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                      {quiz.options.map((opt) => {
-                        const isThisSelected = selected === opt;
-                        const isThisRight = opt === quiz.correctAnswer;
-
-                        let btnStyle =
-                          'bg-white dark:bg-[#1F1C18] border-[#E7E0D6] dark:border-[#2E2924] text-[#1C1917] dark:text-[#F5F2EB] hover:border-[#9E2A2B]';
-
-                        if (selected) {
-                          if (isThisRight) {
-                            btnStyle = `bg-emerald-50 dark:bg-emerald-950/50 border-[#2D6A4F] text-[#2D6A4F] dark:text-emerald-300 font-semibold ${
-                              isThisSelected ? 'animate-correct-pop' : ''
-                            }`;
-                          } else if (isThisSelected && !isThisRight) {
-                            btnStyle =
-                              'bg-red-50 dark:bg-red-950/50 border-[#9E2A2B] text-[#9E2A2B] dark:text-red-300 line-through animate-wrong-shake';
-                          }
-                        }
-
-                        return (
-                          <button
-                            key={opt}
-                            onClick={() => handleSelectSpellingAnswer(quiz, opt)}
-                            className={`min-h-[2.75rem] px-[1rem] py-[0.625rem] rounded-xl border text-left font-ipa text-sm transition-all flex items-center justify-between gap-2 ${btnStyle}`}
-                          >
-                            <span>{opt}</span>
-                            {selected && isThisRight && (
-                              <span className="text-xs font-sans font-semibold inline-flex items-center gap-1">
-                                <Check className="w-4 h-4" /> Correct
-                              </span>
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {selected && (
-                      <div
-                        className={`mt-4 p-3.5 rounded-xl border text-xs sm:text-sm animate-fade-up ${
-                          isCorrect
-                            ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800 text-emerald-950 dark:text-emerald-200'
-                            : 'bg-amber-50/70 dark:bg-amber-950/30 border-amber-300 dark:border-amber-800 text-amber-950 dark:text-amber-200'
-                        }`}
-                      >
-                        <div className="font-semibold mb-0.5">
-                          {isCorrect
-                            ? '✓ Correct Spelling!'
-                            : `✗ Correct Answer: "${quiz.correctAnswer}" (Added to Mistake Notes)`}
-                        </div>
-                        <p className={isFullNepali ? 'font-nepali' : ''}>
-                          {englishQuizExpl && !isFullNepali
-                            ? englishQuizExpl
-                            : quiz.commonMistakeExplanationNepali}
-                        </p>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Embedded Lecture Mistake Notes Section in Step 03 */}
-          {renderMistakeNotesSection()}
-
-          {/* Step 03 navigation is handled by the unified Sticky Bottom Action Bar */}
-        </div>
-      )}
-
-      {/* ===================================================================== */}
-      {/* MODULE D: GRAMMAR CAPSTONE & INTERACTIVE SENTENCE BUILDER             */}
-      {/* ===================================================================== */}
-      {activeModule === 3 && (
-        <div className="space-y-6 animate-fade-up">
-          <div className="card p-[1rem] sm:p-[1.5rem]">
-            <div className="flex items-center gap-2 text-xs font-medium text-[#9E2A2B] dark:text-[#F87171] mb-1">
-              <Languages className="w-4 h-4" />
-              <span>04. Practical Grammar Capstone & Sentence Builder</span>
-            </div>
-            <h2 className="fluid-title-lg font-semibold text-[#1C1917] dark:text-[#F5F2EB] mb-2">
-              {lecture.moduleD_grammar.topicTitle}
-            </h2>
-            {isFullNepali && (
-              <p className="font-nepali text-[0.875rem] sm:text-[1rem] font-medium text-[#57534E] dark:text-[#A8A29E] mb-3">
-                {lecture.moduleD_grammar.nepaliTopicTitle}
-              </p>
-            )}
-
-            {englishGrammar && !isFullNepali ? (
-              <p className="text-sm sm:text-base text-[#1C1917] dark:text-[#F5F2EB] whitespace-pre-line leading-relaxed mb-5">
-                {englishGrammar.explanationEnglish}
-              </p>
-            ) : (
-              <p className="font-nepali text-sm sm:text-base text-[#1C1917] dark:text-[#F5F2EB] whitespace-pre-line mb-5">
-                {lecture.moduleD_grammar.explanationNepali}
-              </p>
-            )}
-
-            <div className="p-4 rounded-xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924]">
-              <div className="text-xs font-semibold text-[#1C1917] dark:text-[#F5F2EB] mb-2">
-                Key Grammar Rules to Remember:
-              </div>
-              <ul className="space-y-1.5">
-                {(englishGrammar && !isFullNepali
-                  ? englishGrammar.keyTakeawaysEnglish
-                  : lecture.moduleD_grammar.keyTakeawaysNepali
-                ).map((point, idx) => (
-                  <li
-                    key={idx}
-                    className={`text-xs sm:text-sm text-[#57534E] dark:text-[#A8A29E] flex items-start gap-2 ${
-                      isFullNepali ? 'font-nepali' : ''
-                    }`}
-                  >
-                    <span className="text-[#9E2A2B] font-bold">•</span>
-                    <span>{point}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
-
-          {/* Interactive Sentence Structure Mapper */}
-          <div className="card p-[1rem] sm:p-[1.5rem]">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
-              <div>
-                <h3 className="fluid-title-lg font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
-                  Interactive Sentence Structure Breakdown
-                </h3>
-                <p className="text-xs sm:text-sm text-[#57534E] dark:text-[#A8A29E]">
-                  Click any grammatical block (Subject, Verb, Object, Modifier) to highlight its position in English vs. Nepali.
-                </p>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                {languageMode === 'english-only' && (
-                  <button
-                    onClick={() => setShowSyntaxNepali((prev) => !prev)}
-                    className="min-h-[38px] px-3 py-1 rounded-lg text-xs font-medium border border-[#E7E0D6] dark:border-[#2E2924] text-[#57534E] dark:text-[#A8A29E] inline-flex items-center gap-1.5"
-                  >
-                    {showSyntaxNepali ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                    <span>{showSyntaxNepali ? 'Hide Nepali Comparison' : 'Compare with Nepali Order'}</span>
-                  </button>
-                )}
-
-                {(['Subject', 'Verb', 'Object', 'Modifier'] as GrammaticalRole[]).map((role) => {
-                  const active = highlightedRole === role;
-                  return (
-                    <button
-                      key={role}
-                      onClick={() => setHighlightedRole(active ? null : role)}
-                      className={`min-h-[38px] px-3 py-1 rounded-lg text-xs font-medium border transition-all whitespace-nowrap shrink-0 ${
-                        active
-                          ? 'bg-[#1C1917] text-white dark:bg-[#F5F2EB] dark:text-[#1C1917] border-transparent'
-                          : 'border-[#E7E0D6] dark:border-[#2E2924] text-[#57534E] dark:text-[#A8A29E]'
+                  {/* Feedback Box when Checked */}
+                  {dictationChecked && (
+                    <div
+                      className={`p-4 rounded-2xl border text-xs sm:text-sm space-y-2 ${
+                        dictationInput.trim().toLowerCase() ===
+                        currentDictationWord.word.trim().toLowerCase()
+                          ? 'bg-[#E2EFE8] dark:bg-emerald-950/40 border-[#B8D8C7] text-[#1F5C3D] dark:text-emerald-200'
+                          : 'bg-[#F8E7E3] dark:bg-red-950/40 border-[#E6B8AF] text-[#9E2A2B] dark:text-red-200'
                       }`}
                     >
-                      {isFullNepali ? ROLE_STYLES[role].labelNepali : ROLE_STYLES[role].label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="space-y-5">
-              {lecture.moduleD_grammar.syntaxComparisons.map((comp) => {
-                const englishNote = englishGrammar?.comparisonNotesEnglish[comp.id];
-
-                return (
-                  <div
-                    key={comp.id}
-                    className="p-5 rounded-xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] space-y-4"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-[#9E2A2B] dark:text-[#F87171]">
-                        {comp.contextLabel}
-                      </span>
-                      <button
-                        onClick={() =>
-                          handleSpeak(comp.englishFullSentence || '', `${comp.id}-audio`, preferredSpeechRate)
-                        }
-                        className="min-h-[38px] px-3 py-1 rounded-lg border border-[#E7E0D6] dark:border-[#2E2924] bg-white dark:bg-[#1F1C18] text-xs font-medium inline-flex items-center gap-1.5"
-                      >
-                        <Volume2 className="w-3.5 h-3.5 text-[#9E2A2B]" />
-                        <span>Listen English</span>
-                      </button>
-                    </div>
-
-                    <div
-                      className={`grid grid-cols-1 ${
-                        showSyntaxNepali ? 'md:grid-cols-2' : ''
-                      } gap-4`}
-                    >
-                      <div className="p-4 rounded-xl bg-white dark:bg-[#1F1C18] border border-[#E7E0D6] dark:border-[#2E2924]">
-                        <div className="text-[11px] text-[#57534E] dark:text-[#A8A29E] mb-2">
-                          English Structure: <strong className="font-ipa">{comp.englishOrderFormula}</strong>
-                        </div>
-                        <div className="flex flex-wrap gap-2">
-                          {comp.tokens.map((tok, tIdx) => {
-                            const style = ROLE_STYLES[tok.role] || ROLE_STYLES.Modifier;
-                            const isHighlighted = highlightedRole === tok.role;
-                            return (
-                              <button
-                                key={tIdx}
-                                onClick={() => setHighlightedRole(tok.role)}
-                                className={`px-3 py-2 rounded-lg border text-left transition-all ${
-                                  style.border
-                                } ${isHighlighted ? style.activeBg : style.bg}`}
-                              >
-                                <div className={`text-sm font-semibold ${style.text}`}>
-                                  {tok.englishText}
-                                </div>
-                                <div className="text-[10px] text-[#57534E] dark:text-[#A8A29E] mt-0.5">
-                                  {tok.role}
-                                </div>
-                              </button>
-                            );
-                          })}
-                        </div>
+                      <div className="font-bold">
+                        {dictationInput.trim().toLowerCase() ===
+                        currentDictationWord.word.trim().toLowerCase()
+                          ? `✓ Correct! "${currentDictationWord.word}"`
+                          : `✗ Target spelling: "${currentDictationWord.word}" (${currentDictationWord.silentLettersSummary})`}
                       </div>
-
-                      {showSyntaxNepali && (
-                        <div className="p-4 rounded-xl bg-white dark:bg-[#1F1C18] border border-[#E7E0D6] dark:border-[#2E2924]">
-                          <div className="text-[11px] text-[#57534E] dark:text-[#A8A29E] mb-2">
-                            Nepali Comparison: <strong className="font-nepali">{comp.nepaliOrderFormula}</strong>
-                          </div>
-                          <p className="font-nepali text-sm font-semibold text-[#1C1917] dark:text-[#F5F2EB] mb-2">
-                            “{comp.nepaliFullSentence}”
-                          </p>
-                          <div className="flex flex-wrap gap-2">
-                            {comp.tokens.map((tok, tIdx) => {
-                              const style = ROLE_STYLES[tok.role] || ROLE_STYLES.Modifier;
-                              const isHighlighted = highlightedRole === tok.role;
-                              return (
-                                <button
-                                  key={tIdx}
-                                  onClick={() => setHighlightedRole(tok.role)}
-                                  className={`px-3 py-1.5 rounded-lg border text-left transition-all ${
-                                    style.border
-                                  } ${isHighlighted ? style.activeBg : style.bg}`}
-                                >
-                                  <div className={`font-nepali text-xs sm:text-sm font-semibold ${style.text}`}>
-                                    {tok.nepaliText}
-                                  </div>
-                                  <div className="text-[10px] text-[#57534E] dark:text-[#A8A29E]">
-                                    {isFullNepali ? tok.nepaliRoleLabel : tok.role}
-                                  </div>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-
-                    <p
-                      className={`text-xs sm:text-sm text-[#57534E] dark:text-[#A8A29E] ${
-                        isFullNepali ? 'font-nepali' : ''
-                      }`}
-                    >
-                      <strong className="text-[#1C1917] dark:text-[#F5F2EB]">Takeaway: </strong>
-                      {englishNote && !isFullNepali ? englishNote : comp.structuralNoteNepali}
-                    </p>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* ================================================================= */}
-          {/* INTERACTIVE SENTENCE BUILDER (REORDER PHRASE TILES)               */}
-          {/* ================================================================= */}
-          {scrambledBuilders.length > 0 && (
-            <div className="card p-[1rem] sm:p-[1.5rem] space-y-5">
-              <div>
-                <div className="flex items-center gap-2 text-xs font-semibold text-[#9E2A2B] dark:text-[#F87171]">
-                  <Puzzle className="w-4 h-4" />
-                  <span>Interactive English Sentence Builder (SVO Word-Order Lab)</span>
-                </div>
-                <h3 className="fluid-title-lg font-semibold text-[#1C1917] dark:text-[#F5F2EB] mt-0.5">
-                  Tap the Scrambled Phrase Tiles to Construct the English Sentence
-                </h3>
-                <p className="text-xs sm:text-sm text-[#57534E] dark:text-[#A8A29E]">
-                  Translate the Nepali thought into natural English word order by tapping the color-coded grammatical blocks in sequence.
-                </p>
-              </div>
-
-              <div className="space-y-5">
-                {scrambledBuilders.map(({ exercise, scrambledTiles, targetSentence }, bIdx) => {
-                  const placed = builderPlacedIndices[exercise.id] || [];
-                  const isChecked = Boolean(builderChecked[exercise.id]);
-                  const builtWords = placed.map((idx) => scrambledTiles[idx]?.text || '');
-                  const builtSentence = builtWords.join(' ').trim();
-                  const isExactMatch =
-                    builtSentence.toLowerCase() === targetSentence.toLowerCase();
-
-                  return (
-                    <div
-                      key={exercise.id}
-                      className="p-[1rem] sm:p-[1.25rem] rounded-xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] space-y-4"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                          <span className="text-xs font-ipa font-semibold text-[#9E2A2B] dark:text-[#F87171]">
-                            Sentence Builder 0{bIdx + 1}
-                          </span>
-                          <span className="mx-2 text-xs text-[#57534E]">·</span>
-                          <span className="text-xs text-[#57534E] dark:text-[#A8A29E]">
-                            {exercise.englishContextHint}
-                          </span>
-                        </div>
-                        <button
-                          onClick={() =>
-                            handleSpeak(targetSentence, `${exercise.id}-listen`, preferredSpeechRate)
-                          }
-                          className="min-h-[2.25rem] px-[0.75rem] py-[0.25rem] rounded-lg border border-[#E7E0D6] dark:border-[#2E2924] bg-white dark:bg-[#1F1C18] text-xs font-medium inline-flex items-center gap-1.5"
-                        >
-                          <Volume2 className="w-3.5 h-3.5 text-[#9E2A2B]" />
-                          <span>Hear Target Audio</span>
-                        </button>
-                      </div>
-
-                      <div className="font-nepali text-base font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
-                        Prompt: “{exercise.nepaliPrompt}”
-                      </div>
-
-                      {/* Target Construction Tray */}
-                      <div className="min-h-[4rem] p-3.5 rounded-xl bg-white dark:bg-[#1F1C18] border-2 border-dashed border-[#E7E0D6] dark:border-[#2E2924] flex flex-wrap items-center gap-2">
-                        {placed.length === 0 ? (
-                          <span className="text-xs text-[#57534E] dark:text-[#A8A29E]">
-                            Tap phrase blocks below in English SVO order to build your sentence here...
-                          </span>
-                        ) : (
-                          placed.map((scrIdx, orderIdx) => {
-                            const tile = scrambledTiles[scrIdx];
-                            if (!tile) return null;
-                            const style = ROLE_STYLES[tile.role] || ROLE_STYLES.Modifier;
-                            return (
-                              <button
-                                key={`${scrIdx}-${orderIdx}`}
-                                onClick={() => handleToggleBuilderTile(exercise.id, scrIdx)}
-                                className={`px-3 py-1.5 rounded-lg border text-left transition-all ${style.border} ${style.bg}`}
-                                title="Tap to remove block"
-                              >
-                                <div className={`text-xs sm:text-sm font-semibold ${style.text}`}>
-                                  {tile.text}
-                                </div>
-                                <div className="text-[0.625rem] text-[#57534E] dark:text-[#A8A29E]">
-                                  {tile.role}
-                                </div>
-                              </button>
-                            );
-                          })
-                        )}
-                      </div>
-
-                      {/* Available Scrambled Tiles Pool */}
-                      <div className="flex flex-wrap items-center gap-2">
-                        {scrambledTiles.map((tile, scrIdx) => {
-                          const isUsed = placed.includes(scrIdx);
-                          const style = ROLE_STYLES[tile.role] || ROLE_STYLES.Modifier;
-                          return (
-                            <button
-                              key={scrIdx}
-                              onClick={() => handleToggleBuilderTile(exercise.id, scrIdx)}
-                              disabled={isUsed}
-                              className={`px-3.5 py-2 rounded-xl border text-left transition-all ${
-                                isUsed
-                                  ? 'opacity-30 border-[#E7E0D6] bg-transparent cursor-not-allowed'
-                                  : `${style.border} ${style.bg} hover:scale-[1.02]`
-                              }`}
-                            >
-                              <div className={`text-xs sm:text-sm font-semibold ${style.text}`}>
-                                {tile.text}
-                              </div>
-                              <div className="text-[0.625rem] text-[#57534E] dark:text-[#A8A29E]">
-                                {tile.role}
-                              </div>
-                            </button>
-                          );
-                        })}
-                      </div>
-
-                      {/* Builder Action Row */}
-                      <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-                        <button
-                          onClick={() => handleResetBuilder(exercise.id)}
-                          className="min-h-[2.375rem] px-3.5 py-1.5 rounded-lg border border-[#E7E0D6] dark:border-[#2E2924] text-xs font-medium text-[#57534E] dark:text-[#A8A29E] inline-flex items-center gap-1.5"
-                        >
-                          <RotateCcw className="w-3.5 h-3.5" />
-                          <span>Reset Tiles</span>
-                        </button>
-
-                        <button
-                          onClick={() => {
-                            if (isExactMatch) {
-                              speechService.playCorrectTone();
-                            } else {
-                              speechService.playWrongTone();
-                            }
-                            setBuilderChecked((prev) => ({ ...prev, [exercise.id]: true }));
-                          }}
-                          disabled={placed.length === 0}
-                          className="min-h-[2.5rem] px-5 py-2 rounded-xl bg-[#1C1917] dark:bg-[#F5F2EB] text-white dark:text-[#1C1917] text-xs font-semibold disabled:opacity-40"
-                        >
-                          Check Sentence Order
-                        </button>
-                      </div>
-
-                      {isChecked && (
-                        <div
-                          className={`p-3.5 rounded-xl border text-xs sm:text-sm ${
-                            isExactMatch
-                              ? 'animate-correct-pop bg-emerald-50/80 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800 text-emerald-950 dark:text-emerald-200'
-                              : 'animate-wrong-shake bg-amber-50/80 dark:bg-amber-950/40 border-amber-300 dark:border-amber-800 text-amber-950 dark:text-amber-200'
-                          }`}
-                        >
-                          <div className="font-semibold mb-1">
-                            {isExactMatch
-                              ? '✓ Perfect English Sentence Order!'
-                              : `Target Order: "${targetSentence}"`}
-                          </div>
-                          <p>{exercise.grammarTip}</p>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {/* Capstone Synthesis Exercises */}
-          <div className="card p-[1rem] sm:p-[1.5rem]">
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
-              <div>
-                <h3 className="fluid-title-lg font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
-                  Capstone Synthesis Exercises
-                </h3>
-                <p className="text-xs sm:text-sm text-[#57534E] dark:text-[#A8A29E]">
-                  Apply the vocabulary, spelling rules, and grammar structures from this lecture.
-                </p>
-              </div>
-              <div className="font-ipa text-sm font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
-                Capstone Score: {grammarCorrectCount} / {grammarExercises.length}
-              </div>
-            </div>
-
-            <div className="space-y-5">
-              {grammarExercises.map((ex, idx) => {
-                const selected = grammarAnswers[ex.id];
-                const isCorrect = selected === ex.correctAnswer;
-                const englishExExpl = englishGrammar?.exerciseExplanationsEnglish[ex.id];
-
-                return (
-                  <div
-                    key={ex.id}
-                    className="p-[1rem] sm:p-[1.25rem] rounded-xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924]"
-                  >
-                    <div className="text-xs text-[#57534E] dark:text-[#A8A29E] mb-1">
-                      Capstone Challenge 0{idx + 1}
-                    </div>
-                    <p className="text-[0.9375rem] sm:text-[1rem] font-semibold text-[#1C1917] dark:text-[#F5F2EB] mb-3">
-                      {ex.questionPrompt}
-                    </p>
-                    {isFullNepali && (
-                      <p className="font-nepali text-sm text-[#57534E] dark:text-[#A8A29E] mb-3">
-                        {ex.nepaliContext}
+                      <p className="m-0 text-xs opacity-90">
+                        {ENGLISH_USAGE_TIPS[currentDictationWord.id] && !isFullNepali
+                          ? ENGLISH_USAGE_TIPS[currentDictationWord.id]
+                          : currentDictationWord.usageTipNepali}
                       </p>
-                    )}
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                      {ex.options.map((opt) => {
-                        const isThisSelected = selected === opt;
-                        const isThisRight = opt === ex.correctAnswer;
-
-                        let btnStyle =
-                          'bg-white dark:bg-[#1F1C18] border-[#E7E0D6] dark:border-[#2E2924] text-[#1C1917] dark:text-[#F5F2EB] hover:border-[#9E2A2B]';
-
-                        if (selected) {
-                          if (isThisRight) {
-                            btnStyle = `bg-emerald-50 dark:bg-emerald-950/50 border-[#2D6A4F] text-[#2D6A4F] dark:text-emerald-300 font-semibold ${
-                              isThisSelected ? 'animate-correct-pop' : ''
-                            }`;
-                          } else if (isThisSelected && !isThisRight) {
-                            btnStyle =
-                              'bg-red-50 dark:bg-red-950/50 border-[#9E2A2B] text-[#9E2A2B] dark:text-red-300 line-through animate-wrong-shake';
-                          }
-                        }
-
-                        return (
-                          <button
-                            key={opt}
-                            onClick={() => handleSelectGrammarAnswer(ex, opt)}
-                            className={`min-h-[2.75rem] px-[1rem] py-[0.625rem] rounded-xl border text-left text-sm transition-all flex items-center justify-between gap-2 ${btnStyle}`}
-                          >
-                            <span>{opt}</span>
-                            {selected && isThisRight && (
-                              <span className="text-xs font-semibold inline-flex items-center gap-1 shrink-0">
-                                <Check className="w-4 h-4" /> Correct
-                              </span>
-                            )}
-                          </button>
-                        );
-                      })}
                     </div>
-
-                    {selected && (
-                      <div
-                        className={`mt-4 p-3.5 rounded-xl border text-xs sm:text-sm animate-fade-up ${
-                          isCorrect
-                            ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800 text-emerald-950 dark:text-emerald-200'
-                            : 'bg-amber-50/70 dark:bg-amber-950/30 border-amber-300 dark:border-amber-800 text-amber-950 dark:text-amber-200'
-                        }`}
-                      >
-                        <div className="font-semibold mb-0.5">
-                          {isCorrect
-                            ? '✓ Spot On!'
-                            : `✗ Correct Answer: "${ex.correctAnswer}" (Added to Mistake Notes)`}
-                        </div>
-                        <p className={isFullNepali ? 'font-nepali' : ''}>
-                          {englishExExpl && !isFullNepali ? englishExExpl : ex.explanationNepali}
-                        </p>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Step 04 navigation is handled by the unified Sticky Bottom Action Bar */}
-        </div>
-      )}
-
-      {/* ===================================================================== */}
-      {/* MODULE E (STEP 05): REAL-LIFE CONVERSATION DIALOGUE LAB               */}
-      {/* ===================================================================== */}
-      {activeModule === 4 && (
-        <div className="space-y-6 animate-fade-up">
-          {/* Dialogue header + player: artifact dark espresso card */}
-          <div className="rounded-[22px] bg-[#1C1917] dark:bg-[#0F0D0B] dark:border dark:border-[#2E2924] text-[#F5F2EB] p-4 sm:p-6 [&_h2]:!text-[#F5F2EB] [&_h2]:font-serif [&_p]:!text-[#C9C1B4] [&_strong]:!text-[#F5F2EB]">
-            <div className="flex flex-col gap-4 pb-5 border-b border-[#3A332C]">
-              <div>
-                <div className="flex items-center gap-2 text-[11px] font-bold tracking-[0.12em] uppercase text-[#E9C77B] mb-1">
-                  <MessageSquare className="w-4 h-4" />
-                  <span>05. Real-Life Conversation Dialogue & Comprehension</span>
-                </div>
-                <h2 className="fluid-title-lg font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
-                  {lecture.moduleE_dialogue?.title || `Real-Life Conversation: ${lecture.title}`}
-                </h2>
-                {showDialogueNepali && lecture.moduleE_dialogue?.nepaliTitle && (
-                  <p className="font-nepali text-sm font-medium text-[#57534E] dark:text-[#A8A29E] mt-0.5">
-                    {lecture.moduleE_dialogue.nepaliTitle}
-                  </p>
-                )}
-                <p className="text-xs sm:text-sm text-[#57534E] dark:text-[#A8A29E] mt-1.5">
-                  <strong className="text-[#1C1917] dark:text-[#F5F2EB]">Context: </strong>
-                  {lecture.moduleE_dialogue?.setting ||
-                    'Read and listen to how the target silent-letter words and grammar structures from this lecture are used in natural conversation.'}
-                </p>
-                {showDialogueNepali && lecture.moduleE_dialogue?.nepaliSetting && (
-                  <p className="font-nepali text-xs sm:text-sm text-[#57534E] dark:text-[#A8A29E] mt-0.5">
-                    {lecture.moduleE_dialogue.nepaliSetting}
-                  </p>
-                )}
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-                {lecture.moduleE_dialogue && (
-                  <>
-                    {(
-                      [
-                        { rate: 1.0 as const, label: '1.0x Natural' },
-                        { rate: 0.75 as const, label: '0.75x Careful' },
-                        { rate: 0.5 as const, label: '0.5x Phoneme Slow' },
-                      ]
-                    ).map((btn) => {
-                      const activeThisSpeed =
-                        isPlayingFullDialogue && dialoguePlaybackRate === btn.rate;
-                      return (
-                        <button
-                          key={btn.rate}
-                          onClick={() => handlePlayFullDialogue(btn.rate)}
-                          className={`min-h-[42px] px-3.5 py-2 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
-                            activeThisSpeed
-                              ? 'bg-[#9E2A2B] text-white border-[#9E2A2B]'
-                              : btn.rate === dialoguePlaybackRate && !isPlayingFullDialogue
-                              ? 'bg-[#E9C77B] text-[#1C1917] border-[#E9C77B] hover:bg-[#F1D592]'
-                              : 'border-[#3A332C] bg-[#2A2520] text-[#F5F2EB] hover:border-[#E9C77B]'
-                          }`}
-                        >
-                          {activeThisSpeed ? (
-                            <>
-                              <Square className="w-3.5 h-3.5 fill-current" />
-                              <span>Stop ({btn.rate}x)</span>
-                            </>
-                          ) : btn.rate === 1.0 ? (
-                            <>
-                              <Play className="w-3.5 h-3.5 fill-current" />
-                              <span>{btn.label}</span>
-                            </>
-                          ) : (
-                            <>
-                              <Turtle className="w-3.5 h-3.5 text-current" />
-                              <span>{btn.label}</span>
-                            </>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </>
-                )}
-
-                <button
-                  onClick={() => setShowDialogueNepali((prev) => !prev)}
-                  className="min-h-[44px] px-3.5 py-2 rounded-xl border border-[#3A332C] bg-[#2A2520] text-xs font-medium text-[#F5F2EB] hover:border-[#E9C77B] inline-flex items-center gap-1.5"
-                >
-                  {showDialogueNepali ? (
-                    <>
-                      <EyeOff className="w-3.5 h-3.5" />
-                      <span>Hide Nepali</span>
-                    </>
-                  ) : (
-                    <>
-                      <Eye className="w-3.5 h-3.5" />
-                      <span>Show Nepali</span>
-                    </>
                   )}
-                </button>
-              </div>
-            </div>
 
-            {/* Interactive Two-Person Role-Play & Shadowing Selector (Listen -> Record -> Compare) */}
-            {lecture.moduleE_dialogue && lecture.moduleE_dialogue.lines.length >= 2 && (
-              <div className="mt-4 pt-3 border-t border-[#E7E0D6] dark:border-[#2E2924] flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="text-[#57534E] dark:text-[#A8A29E]">
-                  <strong className="text-[#1C1917] dark:text-[#F5F2EB]">
-                    Dialogue Shadowing Mode (Listen → Record → Compare):
-                  </strong>{' '}
-                  Pick Speaker A ({lecture.moduleE_dialogue.lines[0]?.speaker}) or Speaker B (
-                  {lecture.moduleE_dialogue.lines[1]?.speaker}) and click Play — the app speaks your partner&apos;s line and records your voice on your turn!
-                </span>
-                <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924]">
-                  {(
-                    [
-                      { id: 'off', label: 'Listen Both Voices' },
-                      {
-                        id: 'A',
-                        label: `Shadow as ${lecture.moduleE_dialogue.lines[0]?.speaker || 'Speaker A'}`,
-                      },
-                      {
-                        id: 'B',
-                        label: `Shadow as ${lecture.moduleE_dialogue.lines[1]?.speaker || 'Speaker B'}`,
-                      },
-                    ] as const
-                  ).map((rp) => (
+                  {/* Footer Navigation: < PREV Word X | Word Y of Z | NEXT Word Z > */}
+                  <div className="pt-3 border-t border-[#EFE9DD] dark:border-[#2E2924] flex items-center justify-between gap-2 text-xs">
                     <button
-                      key={rp.id}
                       type="button"
-                      onClick={() => setRolePlaySpeaker(rp.id)}
-                      className={`min-h-[32px] px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors ${
-                        rolePlaySpeaker === rp.id
-                          ? 'bg-white dark:bg-[#1F1C18] text-[#9E2A2B] dark:text-[#F87171] shadow-xs'
-                          : 'text-[#57534E] dark:text-[#A8A29E]'
-                      }`}
+                      disabled={prevDictIdx === null}
+                      onClick={() => prevDictIdx !== null && handleSelectDictationWord(prevDictIdx, true)}
+                      className="min-h-[36px] px-3 py-1.5 rounded-full border border-[#E7E0D6] dark:border-[#2E2924] font-bold text-[#6E685F] dark:text-[#A8A29E] disabled:opacity-35 inline-flex items-center gap-1 hover:border-[#9E2A2B]"
                     >
-                      {rp.label}
+                      <ChevronLeft className="w-3.5 h-3.5" />
+                      <span>PREV {prevDictIdx !== null ? `Word ${prevDictIdx + 1}` : ''}</span>
                     </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Active Full-Dialogue Playback Indicator Bar */}
-            {isPlayingFullDialogue &&
-              activeDialogueLineIdx !== null &&
-              lecture.moduleE_dialogue?.lines[activeDialogueLineIdx] && (
-                <div className="mt-4 p-3.5 rounded-xl bg-[#9E2A2B]/10 dark:bg-[#9E2A2B]/20 border border-[#9E2A2B]/30 flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5 text-xs font-semibold text-[#9E2A2B] dark:text-[#FCA5A5]">
-                    <Volume2 className="w-4 h-4 animate-pulse shrink-0" />
-                    <span>
-                      Playing Turn {activeDialogueLineIdx + 1} of{' '}
-                      {lecture.moduleE_dialogue.lines.length}:{' '}
-                      {lecture.moduleE_dialogue.lines[activeDialogueLineIdx].speaker} (
-                      {lecture.moduleE_dialogue.lines[activeDialogueLineIdx].role})
+                    <span className="font-ipa text-[#6E685F] dark:text-[#A8A29E]">
+                      Word {safeDictIdx + 1} of {dictationTotal}
                     </span>
+                    <button
+                      type="button"
+                      disabled={nextDictIdx === null}
+                      onClick={() => nextDictIdx !== null && handleSelectDictationWord(nextDictIdx, true)}
+                      className="min-h-[36px] px-3 py-1.5 rounded-full border border-[#E7E0D6] dark:border-[#2E2924] font-bold text-[#1C1917] dark:text-[#F5F2EB] disabled:opacity-35 inline-flex items-center gap-1 hover:border-[#9E2A2B]"
+                    >
+                      <span>NEXT {nextDictIdx !== null ? `Word ${nextDictIdx + 1}` : ''}</span>
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
                   </div>
-                  <span className="font-ipa text-[11px] text-[#57534E] dark:text-[#A8A29E]">
-                    Speed: {dialoguePlaybackRate === 0.75 ? '0.75x Slow' : dialoguePlaybackRate === 0.5 ? '0.5x Slow' : '1.0x Natural'}
-                  </span>
-                </div>
+                </section>
               )}
 
-            {micError && (
-              <div className="mt-4 p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-200 flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0" />
-                <span>{micError}</span>
-              </div>
-            )}
-
-            {/* Dialogue Turn Cards */}
-            {lecture.moduleE_dialogue && lecture.moduleE_dialogue.lines.length > 0 ? (
-              <div className="space-y-4 pt-5">
-                {lecture.moduleE_dialogue.lines.map((line, idx) => {
-                  const lineId = `dlg-${lecture.id}-${idx}`;
-                  const isLineActive =
-                    activeDialogueLineIdx === idx ||
-                    speakingId === `${lineId}-norm` ||
-                    speakingId === `${lineId}-slow`;
-                  const isEven = idx % 2 === 0;
-                  const speakerIdx = (idx % 2) as 0 | 1;
-                  const isListeningThisLine = listeningDialogueLineIdx === idx;
-                  const lineMicResult = dialogueMicResults[idx];
-
-                  return (
-                    <div
-                      key={lineId}
-                      className={`p-5 rounded-2xl border transition-all ${
-                        isLineActive
-                          ? 'border-[#9E2A2B] bg-[#9E2A2B]/5 dark:bg-[#9E2A2B]/15 ring-1 ring-[#9E2A2B]'
-                          : isEven
-                          ? 'border-[#E7E0D6] dark:border-[#2E2924] bg-[#FAF7F2] dark:bg-[#141210]'
-                          : 'border-[#E7E0D6] dark:border-[#2E2924] bg-white dark:bg-[#1F1C18]'
-                      }`}
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
-                        <div className="flex items-center gap-2.5">
-                          <span
-                            className={`w-7 h-7 rounded-lg text-xs font-bold flex items-center justify-center ${
-                              isEven
-                                ? 'bg-[#9E2A2B] text-white'
-                                : 'bg-[#1C1917] dark:bg-[#F5F2EB] text-white dark:text-[#1C1917]'
-                            }`}
-                          >
-                            {line.speaker.charAt(0).toUpperCase()}
-                          </span>
-                          <div>
-                            <span className="text-xs font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
-                              {line.speaker}
-                            </span>
-                            <span className="mx-1.5 text-xs text-[#57534E]">·</span>
-                            <span className="text-xs text-[#57534E] dark:text-[#A8A29E]">
-                              {line.role}
-                            </span>
-                            <span className="mx-1.5 text-xs text-[#57534E]">·</span>
-                            <span className="font-ipa text-[11px] text-[#57534E] dark:text-[#A8A29E]">
-                              Turn 0{idx + 1}
-                            </span>
-                          </div>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-1.5">
+              {/* RIGHT COLUMN: Spelling Mini-Quizzes + Silent-Letter Pattern Bank + Common Slips */}
+              <div className="lg:col-span-6 space-y-5">
+                {/* 1. Paginated Spelling Mini-Quizzes Card */}
+                {activeQuiz && (
+                  <section {...quizSwipe} className="card p-5 sm:p-6 space-y-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="serif text-lg font-bold text-[#1C1917] dark:text-[#F5F2EB] m-0">
+                        Spelling mini-quizzes
+                      </h3>
+                      <div className="flex items-center gap-1.5">
+                        {spellingQuizzes.map((q, idx) => (
                           <button
-                            onClick={() =>
-                              handleSpeak(
-                                line.english,
-                                `${lineId}-norm`,
-                                preferredSpeechRate,
-                                speakerIdx
-                              )
-                            }
-                            className={`min-h-[36px] px-3 py-1 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${
-                              speakingId === `${lineId}-norm`
-                                ? 'bg-[#9E2A2B] text-white border-[#9E2A2B]'
-                                : 'border-[#E7E0D6] dark:border-[#2E2924] bg-white dark:bg-[#1F1C18] text-[#1C1917] dark:text-[#F5F2EB] hover:border-[#9E2A2B]'
+                            key={q.id}
+                            type="button"
+                            aria-label={`Quiz ${idx + 1}`}
+                            onClick={() => setCurrentSpellQuizIdx(idx)}
+                            className={`h-2 rounded-full transition-all ${
+                              idx === safeQuizIdx
+                                ? 'w-5 bg-[#9E2A2B]'
+                                : 'w-2 bg-[#DFD7C8] dark:bg-[#3A332D]'
                             }`}
-                          >
-                            <Volume2 className="w-3.5 h-3.5 text-[#9E2A2B] dark:text-[#F87171]" />
-                            <span>Listen Line</span>
-                          </button>
-
-                          <button
-                            onClick={() =>
-                              handleSpeak(line.english, `${lineId}-slow`, 0.65, speakerIdx)
-                            }
-                            className={`min-h-[36px] px-2.5 py-1 rounded-lg border text-xs font-medium inline-flex items-center gap-1 transition-colors ${
-                              speakingId === `${lineId}-slow`
-                                ? 'bg-[#D97706] text-white border-[#D97706]'
-                                : 'border-[#E7E0D6] dark:border-[#2E2924] bg-white dark:bg-[#1F1C18] text-[#57534E] dark:text-[#A8A29E]'
-                            }`}
-                          >
-                            <Turtle className="w-3.5 h-3.5 text-[#D97706]" />
-                            <span>0.65x</span>
-                          </button>
-
-                          <button
-                            onClick={() => handleDialogueLineMicPractice(idx, line.english)}
-                            disabled={isListeningThisLine}
-                            className={`min-h-[36px] px-3 py-1 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${
-                              isListeningThisLine
-                                ? 'bg-[#9E2A2B] text-white border-[#9E2A2B] animate-pulse'
-                                : 'border-[#E7E0D6] dark:border-[#2E2924] bg-white dark:bg-[#1F1C18] text-[#1C1917] dark:text-[#F5F2EB] hover:border-[#9E2A2B]'
-                            }`}
-                          >
-                            <Mic className="w-3.5 h-3.5 text-[#9E2A2B] dark:text-[#F87171]" />
-                            <span>{isListeningThisLine ? 'Listening...' : 'Speak Line'}</span>
-                          </button>
-                        </div>
+                          />
+                        ))}
                       </div>
-
-                      <p className="text-sm sm:text-base font-medium text-[#1C1917] dark:text-[#F5F2EB] leading-relaxed mb-2">
-                        “{line.english}”
-                      </p>
-
-                      {showDialogueNepali && (
-                        <p className="font-nepali text-xs sm:text-sm text-[#57534E] dark:text-[#A8A29E] mb-2">
-                          “{line.nepali}”
-                        </p>
-                      )}
-
-                      {lineMicResult && (
-                        <div
-                          className={`mt-2 mb-2 p-2.5 rounded-xl border text-xs flex items-center justify-between gap-2 ${
-                            lineMicResult.passed
-                              ? 'bg-emerald-50/80 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200'
-                              : 'bg-amber-50/80 dark:bg-amber-950/40 border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200'
-                          }`}
-                        >
-                          <span>
-                            {lineMicResult.passed ? '✓ Great role-play delivery! ' : 'Keep practicing! '}
-                            You said: “{lineMicResult.transcript}”
-                          </span>
-                          <span className="font-ipa font-semibold shrink-0">
-                            {lineMicResult.score}% Match
-                          </span>
-                        </div>
-                      )}
-
-                      {line.highlightedWords.length > 0 && (
-                        <div className="flex flex-wrap items-center gap-1.5 pt-2.5 border-t border-[#E7E0D6]/60 dark:border-[#2E2924]">
-                          <span className="text-[11px] text-[#57534E] dark:text-[#A8A29E]">
-                            Tap Key Words for Phonetics:
-                          </span>
-                          {line.highlightedWords.map((hw, hIdx) => {
-                            const matchedVocab = lecture.moduleA_vocabulary.find(
-                              (v) => v.word.toLowerCase() === hw.toLowerCase()
-                            );
-                            if (matchedVocab) {
-                              return (
-                                <WordPhoneticsPopover
-                                  key={hIdx}
-                                  word={matchedVocab.word}
-                                  ipa={matchedVocab.ipa}
-                                  partOfSpeech={matchedVocab.partOfSpeech}
-                                  nepaliMeaning={matchedVocab.nepaliMeaning}
-                                  silentLettersSummary={matchedVocab.silentLettersSummary}
-                                  englishExample={matchedVocab.englishExample}
-                                  segments={matchedVocab.segments}
-                                  isSaved={savedWordIds.includes(matchedVocab.id)}
-                                  preferredSpeechRate={preferredSpeechRate}
-                                  onToggleSave={() => onToggleSaveWord(matchedVocab.id)}
-                                >
-                                  <button
-                                    type="button"
-                                    className="text-[11px] font-ipa font-semibold text-[#9E2A2B] dark:text-[#F87171] bg-[#9E2A2B]/10 hover:bg-[#9E2A2B]/20 px-2.5 py-0.5 rounded-md inline-flex items-center gap-1 transition-colors"
-                                  >
-                                    <Volume2 className="w-3 h-3" />
-                                    <span>{hw}</span>
-                                    <span className="opacity-75 font-normal">
-                                      ({matchedVocab.ipa})
-                                    </span>
-                                  </button>
-                                </WordPhoneticsPopover>
-                              );
-                            }
-                            return (
-                              <button
-                                key={hIdx}
-                                type="button"
-                                onClick={() =>
-                                  handleSpeak(hw, `${lineId}-hw-${hIdx}`, preferredSpeechRate)
-                                }
-                                className="text-[11px] font-ipa font-semibold text-[#9E2A2B] dark:text-[#F87171] bg-[#9E2A2B]/10 hover:bg-[#9E2A2B]/20 px-2.5 py-0.5 rounded-md inline-flex items-center gap-1 transition-colors"
-                              >
-                                <Volume2 className="w-3 h-3" />
-                                <span>{hw}</span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      )}
                     </div>
-                  );
-                })}
-              </div>
-            ) : (
-              <div className="py-8 text-center text-sm text-[#57534E] dark:text-[#A8A29E]">
-                Practice speaking the example sentences from Module A aloud to reinforce your situational fluency.
-              </div>
-            )}
-          </div>
 
-          {/* ================================================================= */}
-          {/* DIALOGUE COMPREHENSION QUESTIONS SECTION                          */}
-          {/* ================================================================= */}
-          {dialogueQuestions.length > 0 && (
-            <div className="card p-[1rem] sm:p-[1.5rem] space-y-5">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E7E0D6] dark:border-[#2E2924] pb-4">
-                <div>
-                  <div className="text-xs font-semibold text-[#9E2A2B] dark:text-[#F87171] mb-0.5">
-                    Reading & Listening Comprehension Check
-                  </div>
-                  <h3 className="fluid-title-lg font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
-                    Dialogue Comprehension Questions
-                  </h3>
-                  <p className="text-xs sm:text-sm text-[#57534E] dark:text-[#A8A29E]">
-                    Answer these context-specific questions based on the conversation above to test your understanding of the dialogue, silent-letter vocabulary, and grammar in action.
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-3">
-                  <div className="px-3.5 py-2 rounded-xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] font-ipa text-xs sm:text-sm font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
-                    Comprehension Score: {dialogueCorrectCount} / {dialogueQuestions.length}
-                  </div>
-                  {Object.keys(dialogueAnswers).length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setDialogueAnswers({})}
-                      className="min-h-[2.375rem] px-3 py-1.5 rounded-xl border border-[#E7E0D6] dark:border-[#2E2924] text-xs font-medium text-[#57534E] dark:text-[#A8A29E] hover:text-[#1C1917] dark:hover:text-[#F5F2EB] inline-flex items-center gap-1.5"
-                    >
-                      <RotateCcw className="w-3.5 h-3.5" />
-                      <span>Reset Quiz</span>
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              <div className="space-y-5">
-                {dialogueQuestions.map((q, qIdx) => {
-                  const selected = dialogueAnswers[q.id];
-                  const isCorrect = selected === q.correctAnswer;
-
-                  return (
-                    <div
-                      key={q.id}
-                      className="p-[1rem] sm:p-[1.25rem] rounded-xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924]"
-                    >
-                      <div className="flex items-center justify-between gap-2 mb-1.5">
-                        <span className="font-ipa text-xs font-semibold text-[#9E2A2B] dark:text-[#F87171]">
-                          Comprehension Question 0{qIdx + 1}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleSpeak(q.question, `${q.id}-speak`, preferredSpeechRate)
-                          }
-                          className="min-h-[2rem] px-2.5 py-1 rounded-lg border border-[#E7E0D6] dark:border-[#2E2924] bg-white dark:bg-[#1F1C18] text-[0.6875rem] font-medium inline-flex items-center gap-1 text-[#57534E] dark:text-[#A8A29E] hover:text-[#1C1917]"
-                        >
-                          <Volume2 className="w-3 h-3 text-[#9E2A2B]" />
-                          <span>Listen Question</span>
-                        </button>
+                    <div className="p-4 rounded-2xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] space-y-3">
+                      <div className="text-[10px] font-extrabold uppercase tracking-[0.1em] text-[#8C857B]">
+                        QUESTION {safeQuizIdx + 1} OF {totalQuizzes}
                       </div>
-
-                      <p className="text-[0.9375rem] sm:text-[1rem] font-semibold text-[#1C1917] dark:text-[#F5F2EB] mb-1.5">
-                        {q.question}
+                      <p className="serif text-base sm:text-lg font-bold text-[#1C1917] dark:text-[#F5F2EB] m-0">
+                        {activeQuiz.promptEnglish}
                       </p>
 
-                      {showDialogueNepali && q.nepaliQuestion && (
-                        <p className="font-nepali text-sm text-[#57534E] dark:text-[#A8A29E] mb-3.5">
-                          {q.nepaliQuestion}
-                        </p>
-                      )}
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-3">
-                        {q.options.map((opt) => {
+                      <div className="grid grid-cols-2 gap-2.5 pt-1">
+                        {activeQuiz.options.map((opt) => {
+                          const selected = spellingAnswers[activeQuiz.id];
                           const isThisSelected = selected === opt;
-                          const isThisRight = opt === q.correctAnswer;
+                          const isThisRight = opt === activeQuiz.correctAnswer;
 
-                          let btnStyle =
+                          let btnClass =
                             'bg-white dark:bg-[#1F1C18] border-[#E7E0D6] dark:border-[#2E2924] text-[#1C1917] dark:text-[#F5F2EB] hover:border-[#9E2A2B]';
-
                           if (selected) {
                             if (isThisRight) {
-                              btnStyle = `bg-emerald-50 dark:bg-emerald-950/50 border-[#2D6A4F] text-[#2D6A4F] dark:text-emerald-300 font-semibold ${
-                                isThisSelected ? 'animate-correct-pop' : ''
-                              }`;
-                            } else if (isThisSelected && !isThisRight) {
-                              btnStyle =
-                                'bg-red-50 dark:bg-red-950/50 border-[#9E2A2B] text-[#9E2A2B] dark:text-red-300 line-through animate-wrong-shake';
+                              btnClass =
+                                'bg-[#E2EFE8] dark:bg-emerald-950/50 border-[#2D6A4F] text-[#1F5C3D] dark:text-emerald-300 font-bold';
+                            } else if (isThisSelected) {
+                              btnClass =
+                                'bg-[#F8E7E3] dark:bg-red-950/50 border-[#9E2A2B] text-[#9E2A2B] dark:text-red-300 line-through';
                             }
                           }
 
@@ -3635,68 +2744,1376 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
                             <button
                               key={opt}
                               type="button"
-                              onClick={() => handleSelectDialogueAnswer(q, opt)}
-                              className={`min-h-[2.875rem] px-[1rem] py-[0.625rem] rounded-xl border text-left text-xs sm:text-sm transition-all flex items-center justify-between gap-2 ${btnStyle}`}
+                              onClick={() => handleSelectSpellingAnswer(activeQuiz, opt)}
+                              className={`min-h-[44px] px-3.5 py-2 rounded-xl border text-xs sm:text-sm font-semibold text-center transition-all ${btnClass}`}
                             >
-                              <span>{opt}</span>
-                              {selected && isThisRight && (
-                                <span className="text-xs font-semibold inline-flex items-center gap-1 shrink-0">
-                                  <Check className="w-4 h-4" /> Correct
-                                </span>
-                              )}
+                              {opt}
                             </button>
                           );
                         })}
                       </div>
 
-                      {selected && (
-                        <div
-                          className={`mt-4 p-3.5 rounded-xl border text-xs sm:text-sm space-y-1 animate-fade-up ${
-                            isCorrect
-                              ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800 text-emerald-950 dark:text-emerald-200'
-                              : 'bg-amber-50/70 dark:bg-amber-950/30 border-amber-300 dark:border-amber-800 text-amber-950 dark:text-amber-200'
-                          }`}
-                        >
-                          <div className="font-semibold">
-                            {isCorrect
-                              ? '✓ Spot On! You understood the dialogue context.'
-                              : `✗ Correct Answer: "${q.correctAnswer}" (Saved to Mistake Notes)`}
-                          </div>
-                          <p>{q.explanationEnglish}</p>
-                          {showDialogueNepali && q.explanationNepali && (
-                            <p className="font-nepali opacity-90 pt-1 border-t border-current/15">
-                              {q.explanationNepali}
-                            </p>
-                          )}
-                        </div>
+                      {spellingAnswers[activeQuiz.id] && (
+                        <p className="text-xs text-[#57534E] dark:text-[#A8A29E] pt-1 m-0">
+                          {ENGLISH_QUIZ_EXPLANATIONS[activeQuiz.id] && !isFullNepali
+                            ? ENGLISH_QUIZ_EXPLANATIONS[activeQuiz.id]
+                            : activeQuiz.commonMistakeExplanationNepali}
+                        </p>
                       )}
                     </div>
-                  );
-                })}
+
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <button
+                        type="button"
+                        disabled={safeQuizIdx <= 0}
+                        onClick={() => setCurrentSpellQuizIdx((i) => Math.max(0, i - 1))}
+                        className="min-h-[36px] px-3.5 py-1.5 rounded-full border border-[#E7E0D6] dark:border-[#2E2924] font-semibold text-[#6E685F] disabled:opacity-35 inline-flex items-center gap-1"
+                      >
+                        <ChevronLeft className="w-3.5 h-3.5" />
+                        <span>Prev</span>
+                      </button>
+                      <span className="font-ipa text-[#6E685F]">
+                        {safeQuizIdx + 1} / {totalQuizzes}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={safeQuizIdx >= totalQuizzes - 1}
+                        onClick={() => setCurrentSpellQuizIdx((i) => Math.min(totalQuizzes - 1, i + 1))}
+                        className="min-h-[36px] px-3.5 py-1.5 rounded-full border border-[#E7E0D6] dark:border-[#2E2924] font-semibold text-[#1C1917] dark:text-[#F5F2EB] disabled:opacity-35 inline-flex items-center gap-1"
+                      >
+                        <span>Next</span>
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </section>
+                )}
+
+                {/* 2. Silent-letter Pattern Bank Card */}
+                <section className="card p-5 sm:p-6 space-y-3.5">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <h3 className="serif text-lg font-bold text-[#1C1917] dark:text-[#F5F2EB] m-0">
+                      Silent-letter pattern bank
+                    </h3>
+                    <span className="text-xs text-[#6E685F] dark:text-[#A8A29E]">
+                      Tap a pattern
+                    </span>
+                  </div>
+
+                  <div className="space-y-2">
+                    {SILENT_PATTERNS.map((pat, idx) => {
+                      const isSel = idx === selectedPatternIdx;
+                      return (
+                        <div
+                          key={pat.pattern}
+                          onClick={() => setSelectedPatternIdx(idx)}
+                          className={`p-3 rounded-2xl border flex items-center justify-between gap-3 cursor-pointer transition-all ${
+                            isSel
+                              ? 'bg-[#F8E7E3]/70 dark:bg-[#9E2A2B]/20 border-[#9E2A2B]'
+                              : 'bg-[#FAF7F2] dark:bg-[#141210] border-[#E7E0D6] dark:border-[#2E2924] hover:border-[#9E2A2B]/50'
+                          }`}
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <span className="font-ipa text-sm font-bold text-[#9E2A2B] dark:text-[#F87171] w-11 shrink-0">
+                              {pat.pattern}
+                            </span>
+                            <div className="min-w-0">
+                              <div className="text-xs sm:text-sm font-bold text-[#1C1917] dark:text-[#F5F2EB]">
+                                {pat.rule}
+                              </div>
+                              <div className="text-xs text-[#6E685F] dark:text-[#A8A29E] truncate">
+                                {pat.words}
+                              </div>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedPatternIdx(idx);
+                              handleSpeak(pat.sample, `pat-${pat.pattern}`, preferredSpeechRate);
+                            }}
+                            aria-label={`Listen to ${pat.pattern} words`}
+                            className="w-8 h-8 rounded-full bg-white dark:bg-[#1F1C18] border border-[#E7E0D6] dark:border-[#2E2924] flex items-center justify-center text-[#1C1917] dark:text-[#F5F2EB] shrink-0 hover:border-[#9E2A2B]"
+                          >
+                            <Volume2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {languageMode !== 'english-only' && activePattern && (
+                    <div className="p-3.5 rounded-2xl bg-[#F6F2E9] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] font-nepali text-xs text-[#57534E] dark:text-[#A8A29E]">
+                      {activePattern.nepaliHint}
+                    </div>
+                  )}
+                </section>
+
+                {/* 3. Common Slips for Nepali Speakers Card */}
+                <section className="card p-5 sm:p-6 space-y-3">
+                  <div>
+                    <h3 className="serif text-lg font-bold text-[#1C1917] dark:text-[#F5F2EB] m-0">
+                      Common slips for Nepali speakers
+                    </h3>
+                    <p className="text-xs text-[#6E685F] dark:text-[#A8A29E] m-0 mt-0.5">
+                      Phonetic spelling habits from Devanagari — and the English fix
+                    </p>
+                  </div>
+
+                  <div className="divide-y divide-[#EFE9DD] dark:divide-[#2E2924]">
+                    {lecture.moduleC_spelling.examples.slice(0, 4).map((ex, idx) => (
+                      <div key={idx} className="py-2.5 flex items-center justify-between gap-2 text-xs sm:text-sm">
+                        <div className="flex items-center gap-2 font-ipa">
+                          <span className="text-[#9E2A2B] dark:text-[#F87171] line-through font-semibold">
+                            {ex.commonWrongSpelling}
+                          </span>
+                          <span className="text-[#8C857B]">→</span>
+                          <span className="text-[#1F5C3D] dark:text-emerald-400 font-bold">
+                            {ex.correctSpelling}
+                          </span>
+                        </div>
+                        <span className="text-xs text-[#6E685F] dark:text-[#A8A29E] text-right">
+                          {ex.transformation}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </section>
               </div>
             </div>
-          )}
 
-          {/* Step 05 navigation is handled by the unified Sticky Bottom Action Bar */}
-        </div>
-      )}
+            {/* Mobile Summary Cards at Bottom of Step 3 (PDF Page 6) */}
+            <div className="space-y-3 xl:hidden">
+              <div className="card p-4 sm:p-5 flex items-center justify-between gap-3">
+                <div>
+                  <div className="serif text-base font-bold text-[#1C1917] dark:text-[#F5F2EB]">
+                    Dictation accuracy
+                  </div>
+                  <div className="text-xs text-[#6E685F] dark:text-[#A8A29E]">
+                    Based on the words you’ve checked so far
+                  </div>
+                </div>
+                <span className="serif text-2xl sm:text-3xl font-bold text-[#1F5C3D] dark:text-emerald-400">
+                  {dictationAccuracyPct}%
+                </span>
+              </div>
+
+              <div className="card p-4 sm:p-5 flex items-center justify-between gap-3">
+                <div>
+                  <div className="serif text-base font-bold text-[#1C1917] dark:text-[#F5F2EB]">
+                    This lecture’s mistake notes
+                  </div>
+                  <div className="text-xs text-[#6E685F] dark:text-[#A8A29E]">
+                    {lectureMistakes.length} items ready to re-drill
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowMistakeNotesDrawer((prev) => !prev)}
+                  className="min-h-[38px] px-4 py-1.5 rounded-full border border-[#DFD7C8] dark:border-[#3A332D] text-xs font-bold text-[#1C1917] dark:text-[#F5F2EB]"
+                >
+                  {showMistakeNotesDrawer ? 'Hide' : 'Open'}
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* ===================================================================== */}
+      {/* MODULE D (STEP 4): GRAMMAR & SYNTAX (2-COLUMN SPLIT LAYOUT)           */}
+      {/* ===================================================================== */}
+      {activeModule === 3 && (() => {
+        const comps = lecture.moduleD_grammar.syntaxComparisons;
+        const activeComp =
+          mapperMode === 'adverb' && comps.length > 1 ? comps[1] : comps[0];
+
+        const activeBuilder = scrambledBuilders[0];
+        const builderPlaced = activeBuilder
+          ? builderPlacedIndices[activeBuilder.exercise.id] || []
+          : [];
+        const builderBuiltWords = activeBuilder
+          ? builderPlaced.map((idx) => activeBuilder.scrambledTiles[idx]?.text || '')
+          : [];
+        const builderBuiltSentence = builderBuiltWords.join(' ').trim();
+        const builderIsComplete =
+          activeBuilder &&
+          builderPlaced.length === activeBuilder.scrambledTiles.length &&
+          activeBuilder.scrambledTiles.length > 0;
+        const builderMatches =
+          activeBuilder &&
+          builderBuiltSentence.toLowerCase() === activeBuilder.targetSentence.toLowerCase();
+
+        const totalGrammarEx = grammarExercises.length;
+        const safeGrammarExIdx = Math.min(
+          Math.max(0, currentGrammarQuizIdx),
+          Math.max(0, totalGrammarEx - 1)
+        );
+        const activeGrammarEx = grammarExercises[safeGrammarExIdx] || grammarExercises[0];
+
+        const grammarExSwipe = makeSwipeHandlers(
+          () => setCurrentGrammarQuizIdx((i) => Math.min(totalGrammarEx - 1, i + 1)),
+          () => setCurrentGrammarQuizIdx((i) => Math.max(0, i - 1))
+        );
+
+        const SPOT_ERRORS = [
+          {
+            id: 'se-1',
+            prompt: 'Which sentence has a word-order mistake?',
+            options: [
+              'She calmly wrapped her wrist.',
+              'She her wrist calmly wrapped.',
+              'Calmly, she wrapped her wrist.',
+            ],
+            correctAnswer: 'She her wrist calmly wrapped.',
+            explanation:
+              'In English (S-V-O), the verb "wrapped" must come right after the subject "She", not at the end like Nepali S-O-V.',
+          },
+          {
+            id: 'se-2',
+            prompt: 'Which sentence places the manner adverb in the wrong spot?',
+            options: [
+              'He answered the question politely.',
+              'He answered politely the question.',
+              'He politely answered the question.',
+            ],
+            correctAnswer: 'He answered politely the question.',
+            explanation:
+              'Never split a verb and its direct object with a manner adverb — put "politely" after the object or before the verb.',
+          },
+          {
+            id: 'se-3',
+            prompt: 'Which sentence has a Nepali-style redundant preposition?',
+            options: [
+              'We discussed the new clinic schedule.',
+              'We discussed about the new clinic schedule.',
+              'We talked about the new clinic schedule.',
+            ],
+            correctAnswer: 'We discussed about the new clinic schedule.',
+            explanation:
+              'The English verb "discuss" already means "talk about", so it takes a direct object with no "about".',
+          },
+        ];
+
+        const totalSpot = SPOT_ERRORS.length;
+        const safeSpotIdx = Math.min(Math.max(0, currentSpotErrorIdx), totalSpot - 1);
+        const activeSpot = SPOT_ERRORS[safeSpotIdx];
+
+        const spotSwipe = makeSwipeHandlers(
+          () => setCurrentSpotErrorIdx((i) => Math.min(totalSpot - 1, i + 1)),
+          () => setCurrentSpotErrorIdx((i) => Math.max(0, i - 1))
+        );
+
+        return (
+          <div className="space-y-5 animate-fade-up">
+            {/* Step Header */}
+            <div className="flex items-baseline justify-between gap-2">
+              <h2 className="serif text-xl sm:text-2xl font-bold text-[#1C1917] dark:text-[#F5F2EB] m-0">
+                Grammar &amp; syntax
+              </h2>
+              <span className="text-xs font-medium text-[#6E685F] dark:text-[#A8A29E]">
+                Step 4 of 5
+              </span>
+            </div>
+
+            {/* 2-Column Split Grid (PDF Pages 7 & 8) */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+              {/* LEFT COLUMN */}
+              <div className="lg:col-span-6 space-y-5">
+                {/* 1. ENGLISH SVO VS NEPALI SOV Card */}
+                <section className="card p-5 sm:p-6 space-y-4">
+                  <div className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-[#9E2A2B] dark:text-[#F87171]">
+                    ENGLISH SVO VS NEPALI SOV
+                  </div>
+                  <h3 className="serif text-xl sm:text-2xl font-bold leading-snug text-[#1C1917] dark:text-[#F5F2EB] m-0">
+                    Verb comes right after the subject; manner adverbs go last
+                  </h3>
+
+                  {languageMode !== 'english-only' && (
+                    <div>
+                      <button
+                        type="button"
+                        onClick={() => setShowNepaliGrammarExpl((prev) => !prev)}
+                        className="min-h-[34px] px-3.5 py-1.5 rounded-full bg-[#F6F2E9] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] text-xs font-semibold text-[#1C1917] dark:text-[#F5F2EB] inline-flex items-center gap-1.5"
+                      >
+                        <span>▸ व्याख्या (Nepali explanation)</span>
+                      </button>
+                      {showNepaliGrammarExpl && (
+                        <p className="font-nepali text-xs sm:text-sm text-[#57534E] dark:text-[#A8A29E] mt-2.5 p-3.5 rounded-2xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] leading-relaxed">
+                          {lecture.moduleD_grammar.explanationNepali}
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  <ul className="space-y-2.5 pt-1 m-0 list-none p-0">
+                    {[
+                      'English puts the verb immediately after the subject (S → V → O).',
+                      'Manner adverbs (calmly, carefully) go after the object — never between verb and object.',
+                      'Time expressions go either at the very end or at the very beginning.',
+                    ].map((pt, idx) => (
+                      <li key={idx} className="flex items-start gap-2.5 text-xs sm:text-sm text-[#1C1917] dark:text-[#F5F2EB]">
+                        <span className="w-5 h-5 rounded-full bg-[#E2EFE8] dark:bg-emerald-950/60 text-[#1F5C3D] dark:text-emerald-300 flex items-center justify-center shrink-0 mt-0.5">
+                          <Check className="w-3 h-3" strokeWidth={3} />
+                        </span>
+                        <span>{pt}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+
+                {/* 2. Sentence Structure Mapper Card */}
+                {activeComp && (
+                  <section className="card p-5 sm:p-6 space-y-4">
+                    <div>
+                      <h3 className="serif text-lg sm:text-xl font-bold text-[#1C1917] dark:text-[#F5F2EB] m-0">
+                        Sentence structure mapper
+                      </h3>
+                      <p className="text-xs text-[#6E685F] dark:text-[#A8A29E] m-0 mt-0.5">
+                        Watch how the verb jumps forward when moving from Nepali to English
+                      </p>
+                    </div>
+
+                    {/* Segmented Toggle: Action + object | + Manner adverb */}
+                    <div className="grid grid-cols-2 p-1 rounded-full bg-[#F5F1E8] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924]">
+                      <button
+                        type="button"
+                        onClick={() => setMapperMode('action')}
+                        className={`min-h-[36px] rounded-full text-xs font-bold transition-all ${
+                          mapperMode === 'action'
+                            ? 'bg-white dark:bg-[#1F1C18] text-[#1C1917] dark:text-[#F5F2EB] shadow-xs'
+                            : 'text-[#6E685F] dark:text-[#A8A29E]'
+                        }`}
+                      >
+                        Action + object
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setMapperMode('adverb')}
+                        className={`min-h-[36px] rounded-full text-xs font-bold transition-all ${
+                          mapperMode === 'adverb'
+                            ? 'bg-white dark:bg-[#1F1C18] text-[#1C1917] dark:text-[#F5F2EB] shadow-xs'
+                            : 'text-[#6E685F] dark:text-[#A8A29E]'
+                        }`}
+                      >
+                        + Manner adverb
+                      </button>
+                    </div>
+
+                    {/* NEPALI · SOV Blocks */}
+                    <div className="p-4 rounded-2xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] space-y-2.5">
+                      <div className="text-[10px] font-extrabold uppercase tracking-[0.1em] text-[#8C857B]">
+                        NEPALI · SOV
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {activeComp.tokens.map((tok, idx) => {
+                          const style = ROLE_STYLES[tok.role] || ROLE_STYLES.Modifier;
+                          return (
+                            <div
+                              key={`np-${idx}`}
+                              className={`px-3 py-2 rounded-xl border ${style.border} ${style.bg}`}
+                            >
+                              <div className={`font-nepali text-xs sm:text-sm font-bold ${style.text}`}>
+                                {tok.nepaliText}
+                              </div>
+                              <div className="text-[9px] font-extrabold uppercase tracking-wider text-[#6E685F] dark:text-[#A8A29E]">
+                                {tok.role}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Center Badge: VERB MOVES UP */}
+                    <div className="flex justify-center -my-1">
+                      <span className="px-3.5 py-1 rounded-full bg-[#FAF0DC] dark:bg-amber-950/50 border border-[#EED9B3] dark:border-amber-800 text-[10px] font-extrabold uppercase tracking-[0.1em] text-[#8C5313] dark:text-amber-300 inline-flex items-center gap-1.5">
+                        <Shuffle className="w-3 h-3" />
+                        <span>VERB MOVES UP</span>
+                      </span>
+                    </div>
+
+                    {/* ENGLISH · SVO Blocks */}
+                    <div className="p-4 rounded-2xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] space-y-2.5">
+                      <div className="text-[10px] font-extrabold uppercase tracking-[0.1em] text-[#8C857B]">
+                        ENGLISH · SVO
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {activeComp.tokens.map((tok, idx) => {
+                          const style = ROLE_STYLES[tok.role] || ROLE_STYLES.Modifier;
+                          return (
+                            <div
+                              key={`en-${idx}`}
+                              className={`px-3 py-2 rounded-xl border ${style.border} ${style.bg}`}
+                            >
+                              <div className={`text-xs sm:text-sm font-bold ${style.text}`}>
+                                {tok.englishText}
+                              </div>
+                              <div className="text-[9px] font-extrabold uppercase tracking-wider text-[#6E685F] dark:text-[#A8A29E]">
+                                {tok.role}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Full-Width Listen Button */}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleSpeak(
+                          activeComp.englishFullSentence || '',
+                          `mapper-${activeComp.id}`,
+                          preferredSpeechRate
+                        )
+                      }
+                      className="w-full min-h-[44px] px-4 py-2 rounded-full bg-white dark:bg-[#141210] border border-[#DFD7C8] dark:border-[#3A332D] text-xs sm:text-sm font-semibold text-[#1C1917] dark:text-[#F5F2EB] inline-flex items-center justify-center gap-2 hover:border-[#9E2A2B] transition-colors"
+                    >
+                      <Volume2 className="w-4 h-4 text-[#9E2A2B]" />
+                      <span>{activeComp.englishFullSentence}</span>
+                    </button>
+                  </section>
+                )}
+
+                {/* 3. Where does the adverb go? Card */}
+                <section className="card p-5 sm:p-6 space-y-3.5">
+                  <div>
+                    <h3 className="serif text-lg font-bold text-[#1C1917] dark:text-[#F5F2EB] m-0">
+                      Where does the adverb go?
+                    </h3>
+                    <p className="text-xs text-[#6E685F] dark:text-[#A8A29E] m-0 mt-0.5">
+                      Three natural positions in English — and what each one sounds like
+                    </p>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    {[
+                      {
+                        pos: 'FRONT',
+                        sentence: 'Calmly, the doctor explained the report.',
+                        note: 'साहित्यिक वा जोड दिन — अल्पविराम (comma) पछि।',
+                      },
+                      {
+                        pos: 'MID',
+                        sentence: 'The doctor calmly explained the report.',
+                        note: 'मुख्य क्रिया भन्दा ठीक अगाडि — औपचारिक लेखाइमा।',
+                      },
+                      {
+                        pos: 'END',
+                        sentence: 'The doctor explained the report calmly.',
+                        note: 'दैनिक बोलचालमा सबैभन्दा स्वाभाविक स्थान।',
+                      },
+                    ].map((row) => (
+                      <div
+                        key={row.pos}
+                        className="p-3.5 rounded-2xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] flex items-start gap-3"
+                      >
+                        <span className="px-2.5 py-1 rounded-md bg-[#E2EFE8] dark:bg-emerald-950/60 text-[#1F5C3D] dark:text-emerald-300 text-[10px] font-extrabold uppercase tracking-wider shrink-0 mt-0.5">
+                          {row.pos}
+                        </span>
+                        <div className="space-y-0.5">
+                          <div className="text-xs sm:text-sm font-bold text-[#1C1917] dark:text-[#F5F2EB]">
+                            {row.sentence}
+                          </div>
+                          {languageMode !== 'english-only' && (
+                            <div className="font-nepali text-xs text-[#6E685F] dark:text-[#A8A29E]">
+                              {row.note}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+
+                {/* 4. Nepali vs English at a glance Card */}
+                <section className="card p-5 sm:p-6 space-y-3">
+                  <h3 className="serif text-lg font-bold text-[#1C1917] dark:text-[#F5F2EB] m-0">
+                    Nepali vs English at a glance
+                  </h3>
+                  <div className="divide-y divide-[#EFE9DD] dark:divide-[#2E2924] text-xs sm:text-sm">
+                    {[
+                      {
+                        np: 'क्रिया वाक्यको अन्त्यमा (S-O-V)',
+                        en: 'Verb right after subject (S-V-O)',
+                      },
+                      {
+                        np: 'नाम पछि नामयोगी (घर भित्र)',
+                        en: 'Preposition before noun (inside the house)',
+                      },
+                      {
+                        np: 'क्रियाविशेषण प्रायः क्रिया अगाडि',
+                        en: 'Manner adverb after the object',
+                      },
+                    ].map((pair, idx) => (
+                      <div key={idx} className="py-3 grid grid-cols-2 gap-3 items-center">
+                        <span className="font-nepali text-[#6E685F] dark:text-[#A8A29E]">
+                          {pair.np}
+                        </span>
+                        <span className="font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
+                          {pair.en}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              </div>
+
+              {/* RIGHT COLUMN */}
+              <div className="lg:col-span-6 space-y-5">
+                {/* 1. Sentence Builder Card */}
+                {activeBuilder && (
+                  <section className="card p-5 sm:p-6 space-y-4">
+                    <div>
+                      <h3 className="serif text-lg sm:text-xl font-bold text-[#1C1917] dark:text-[#F5F2EB] m-0">
+                        Sentence builder
+                      </h3>
+                      <p className="text-xs text-[#6E685F] dark:text-[#A8A29E] m-0 mt-0.5">
+                        Tap the tiles in English S-V-O order to translate the Nepali prompt
+                      </p>
+                    </div>
+
+                    <div className="p-3.5 rounded-2xl bg-[#F6F2E9] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] font-nepali text-sm sm:text-base font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
+                      {activeBuilder.exercise.nepaliPrompt}
+                    </div>
+
+                    {/* Dashed Drop Zone */}
+                    <div className="min-h-[60px] p-3.5 rounded-2xl bg-[#FAF7F2] dark:bg-[#141210] border-2 border-dashed border-[#DFD7C8] dark:border-[#3A332D] flex flex-wrap items-center justify-center gap-2">
+                      {builderPlaced.length === 0 ? (
+                        <span className="text-xs text-[#8C857B]">
+                          Tap the words in the right order
+                        </span>
+                      ) : (
+                        builderPlaced.map((scrIdx, orderIdx) => {
+                          const tile = activeBuilder.scrambledTiles[scrIdx];
+                          if (!tile) return null;
+                          return (
+                            <button
+                              key={`${scrIdx}-${orderIdx}`}
+                              type="button"
+                              onClick={() => handleToggleBuilderTile(activeBuilder.exercise.id, scrIdx)}
+                              className="px-3.5 py-1.5 rounded-full bg-[#9E2A2B] text-white text-xs sm:text-sm font-semibold shadow-xs"
+                            >
+                              {tile.text}
+                            </button>
+                          );
+                        })
+                      )}
+                    </div>
+
+                    {/* Word Tiles Pool */}
+                    <div className="flex flex-wrap items-center gap-2">
+                      {activeBuilder.scrambledTiles.map((tile, scrIdx) => {
+                        const used = builderPlaced.includes(scrIdx);
+                        return (
+                          <button
+                            key={scrIdx}
+                            type="button"
+                            disabled={used}
+                            onClick={() => handleToggleBuilderTile(activeBuilder.exercise.id, scrIdx)}
+                            className={`min-h-[40px] px-4 py-2 rounded-full border text-xs sm:text-sm font-semibold transition-all ${
+                              used
+                                ? 'opacity-30 border-[#E7E0D6] bg-transparent cursor-not-allowed'
+                                : 'bg-white dark:bg-[#141210] border-[#DFD7C8] dark:border-[#3A332D] text-[#1C1917] dark:text-[#F5F2EB] hover:border-[#9E2A2B]'
+                            }`}
+                          >
+                            {tile.text}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* Builder Feedback when all tiles placed */}
+                    {builderIsComplete && (
+                      <div
+                        className={`p-3.5 rounded-2xl border text-xs sm:text-sm font-semibold ${
+                          builderMatches
+                            ? 'bg-[#E2EFE8] dark:bg-emerald-950/40 border-[#B8D8C7] text-[#1F5C3D] dark:text-emerald-200'
+                            : 'bg-[#FAF0DC] dark:bg-amber-950/40 border-[#EED9B3] text-[#7C470E] dark:text-amber-200'
+                        }`}
+                      >
+                        {builderMatches
+                          ? `✓ Spot on! "${activeBuilder.targetSentence}"`
+                          : `Target English SVO order: "${activeBuilder.targetSentence}"`}
+                      </div>
+                    )}
+
+                    {/* Action Buttons: < Undo | Reset | Hear answer */}
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <button
+                        type="button"
+                        disabled={builderPlaced.length === 0}
+                        onClick={() => {
+                          if (builderPlaced.length === 0) return;
+                          const lastIdx = builderPlaced[builderPlaced.length - 1];
+                          handleToggleBuilderTile(activeBuilder.exercise.id, lastIdx);
+                        }}
+                        className="min-h-[36px] px-3.5 py-1.5 rounded-full border border-[#E7E0D6] dark:border-[#2E2924] text-xs font-semibold text-[#6E685F] disabled:opacity-35 inline-flex items-center gap-1"
+                      >
+                        <ChevronLeft className="w-3.5 h-3.5" />
+                        <span>Undo</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleResetBuilder(activeBuilder.exercise.id)}
+                        className="min-h-[36px] px-3.5 py-1.5 rounded-full border border-[#E7E0D6] dark:border-[#2E2924] text-xs font-semibold text-[#6E685F] inline-flex items-center gap-1"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>Reset</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleSpeak(
+                            activeBuilder.targetSentence,
+                            `builder-${activeBuilder.exercise.id}`,
+                            preferredSpeechRate
+                          )
+                        }
+                        className="min-h-[36px] px-3.5 py-1.5 rounded-full border border-[#E7E0D6] dark:border-[#2E2924] text-xs font-semibold text-[#1C1917] dark:text-[#F5F2EB] inline-flex items-center gap-1.5 hover:border-[#9E2A2B]"
+                      >
+                        <Volume2 className="w-3.5 h-3.5 text-[#9E2A2B]" />
+                        <span>Hear answer</span>
+                      </button>
+                    </div>
+                  </section>
+                )}
+
+                {/* 2. Capstone Exercises Card (Paginated 1 / 3) */}
+                {activeGrammarEx && (
+                  <section {...grammarExSwipe} className="card p-5 sm:p-6 space-y-4">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <h3 className="serif text-lg font-bold text-[#1C1917] dark:text-[#F5F2EB] m-0">
+                        Capstone exercises
+                      </h3>
+                      <span className="font-ipa text-xs font-bold text-[#6E685F]">
+                        {safeGrammarExIdx + 1} / {totalGrammarEx}
+                      </span>
+                    </div>
+
+                    <div className="p-4 rounded-2xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] space-y-3">
+                      <p className="serif text-base font-bold text-[#1C1917] dark:text-[#F5F2EB] m-0">
+                        {activeGrammarEx.questionPrompt}
+                      </p>
+
+                      <div className="space-y-2">
+                        {activeGrammarEx.options.map((opt) => {
+                          const selected = grammarAnswers[activeGrammarEx.id];
+                          const isThisSelected = selected === opt;
+                          const isThisRight = opt === activeGrammarEx.correctAnswer;
+
+                          let btnClass =
+                            'bg-white dark:bg-[#1F1C18] border-[#E7E0D6] dark:border-[#2E2924] text-[#1C1917] dark:text-[#F5F2EB] hover:border-[#9E2A2B]';
+                          if (selected) {
+                            if (isThisRight) {
+                              btnClass =
+                                'bg-[#E2EFE8] dark:bg-emerald-950/50 border-[#2D6A4F] text-[#1F5C3D] dark:text-emerald-300 font-bold';
+                            } else if (isThisSelected) {
+                              btnClass =
+                                'bg-[#F8E7E3] dark:bg-red-950/50 border-[#9E2A2B] text-[#9E2A2B] dark:text-red-300 line-through';
+                            }
+                          }
+
+                          return (
+                            <button
+                              key={opt}
+                              type="button"
+                              onClick={() => handleSelectGrammarAnswer(activeGrammarEx, opt)}
+                              className={`w-full min-h-[44px] px-4 py-2.5 rounded-xl border text-left text-xs sm:text-sm font-medium transition-all flex items-center justify-between gap-2 ${btnClass}`}
+                            >
+                              <span>{opt}</span>
+                              {selected && isThisRight && <Check className="w-4 h-4 shrink-0" />}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {grammarAnswers[activeGrammarEx.id] && (
+                        <p className="text-xs text-[#57534E] dark:text-[#A8A29E] pt-1 m-0">
+                          {englishGrammar?.exerciseExplanationsEnglish[activeGrammarEx.id] && !isFullNepali
+                            ? englishGrammar.exerciseExplanationsEnglish[activeGrammarEx.id]
+                            : activeGrammarEx.explanationNepali}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <button
+                        type="button"
+                        disabled={safeGrammarExIdx <= 0}
+                        onClick={() => setCurrentGrammarQuizIdx((i) => Math.max(0, i - 1))}
+                        className="min-h-[36px] px-3.5 py-1.5 rounded-full border border-[#E7E0D6] dark:border-[#2E2924] font-semibold text-[#6E685F] disabled:opacity-35 inline-flex items-center gap-1"
+                      >
+                        <ChevronLeft className="w-3.5 h-3.5" />
+                        <span>Prev</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={safeGrammarExIdx >= totalGrammarEx - 1}
+                        onClick={() =>
+                          setCurrentGrammarQuizIdx((i) => Math.min(totalGrammarEx - 1, i + 1))
+                        }
+                        className="min-h-[36px] px-3.5 py-1.5 rounded-full border border-[#E7E0D6] dark:border-[#2E2924] font-semibold text-[#1C1917] dark:text-[#F5F2EB] disabled:opacity-35 inline-flex items-center gap-1"
+                      >
+                        <span>Next</span>
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </section>
+                )}
+
+                {/* 3. Spot the Error Card (Paginated 1 / 3) */}
+                {activeSpot && (
+                  <section {...spotSwipe} className="card p-5 sm:p-6 space-y-4">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <div>
+                        <h3 className="serif text-lg font-bold text-[#1C1917] dark:text-[#F5F2EB] m-0">
+                          Spot the error
+                        </h3>
+                        <p className="text-xs text-[#6E685F] dark:text-[#A8A29E] m-0 mt-0.5">
+                          Tap the sentence that sounds unnatural in English
+                        </p>
+                      </div>
+                      <span className="font-ipa text-xs font-bold text-[#6E685F] shrink-0">
+                        {safeSpotIdx + 1} / {totalSpot}
+                      </span>
+                    </div>
+
+                    <div className="p-4 rounded-2xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] space-y-3">
+                      <p className="serif text-base font-bold text-[#1C1917] dark:text-[#F5F2EB] m-0">
+                        {activeSpot.prompt}
+                      </p>
+
+                      <div className="space-y-2">
+                        {activeSpot.options.map((opt) => {
+                          const selected = spotErrorAnswers[activeSpot.id];
+                          const isThisSelected = selected === opt;
+                          const isThisRight = opt === activeSpot.correctAnswer;
+
+                          let btnClass =
+                            'bg-white dark:bg-[#1F1C18] border-[#E7E0D6] dark:border-[#2E2924] text-[#1C1917] dark:text-[#F5F2EB] hover:border-[#9E2A2B]';
+                          if (selected) {
+                            if (isThisRight) {
+                              btnClass =
+                                'bg-[#E2EFE8] dark:bg-emerald-950/50 border-[#2D6A4F] text-[#1F5C3D] dark:text-emerald-300 font-bold';
+                            } else if (isThisSelected) {
+                              btnClass =
+                                'bg-[#F8E7E3] dark:bg-red-950/50 border-[#9E2A2B] text-[#9E2A2B] dark:text-red-300';
+                            }
+                          }
+
+                          return (
+                            <button
+                              key={opt}
+                              type="button"
+                              onClick={() => {
+                                setSpotErrorAnswers((prev) => ({ ...prev, [activeSpot.id]: opt }));
+                                if (opt === activeSpot.correctAnswer) {
+                                  speechService.playCorrectTone();
+                                } else {
+                                  speechService.playWrongTone();
+                                }
+                              }}
+                              className={`w-full min-h-[44px] px-4 py-2.5 rounded-xl border text-left text-xs sm:text-sm font-medium transition-all flex items-center justify-between gap-2 ${btnClass}`}
+                            >
+                              <span>{opt}</span>
+                              {selected && isThisRight && <Check className="w-4 h-4 shrink-0" />}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {spotErrorAnswers[activeSpot.id] && (
+                        <p className="text-xs text-[#57534E] dark:text-[#A8A29E] pt-1 m-0">
+                          {activeSpot.explanation}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <button
+                        type="button"
+                        disabled={safeSpotIdx <= 0}
+                        onClick={() => setCurrentSpotErrorIdx((i) => Math.max(0, i - 1))}
+                        className="min-h-[36px] px-3.5 py-1.5 rounded-full border border-[#E7E0D6] dark:border-[#2E2924] font-semibold text-[#6E685F] disabled:opacity-35 inline-flex items-center gap-1"
+                      >
+                        <ChevronLeft className="w-3.5 h-3.5" />
+                        <span>Prev</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={safeSpotIdx >= totalSpot - 1}
+                        onClick={() => setCurrentSpotErrorIdx((i) => Math.min(totalSpot - 1, i + 1))}
+                        className="min-h-[36px] px-3.5 py-1.5 rounded-full border border-[#E7E0D6] dark:border-[#2E2924] font-semibold text-[#1C1917] dark:text-[#F5F2EB] disabled:opacity-35 inline-flex items-center gap-1"
+                      >
+                        <span>Next</span>
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </section>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* ===================================================================== */}
+      {/* MODULE E (STEP 5): REAL-LIFE DIALOGUE (2-COLUMN SPLIT LAYOUT)         */}
+      {/* ===================================================================== */}
+      {activeModule === 4 && (() => {
+        const dlg = lecture.moduleE_dialogue;
+        const lines = dlg?.lines || [];
+        const totalLines = lines.length || 6;
+        const curLineIdx = activeDialogueLineIdx !== null ? activeDialogueLineIdx : 1;
+
+        const totalCompQ = dialogueQuestions.length;
+        const safeCompIdx = Math.min(Math.max(0, currentDialogueQuizIdx), Math.max(0, totalCompQ - 1));
+        const activeCompQ = dialogueQuestions[safeCompIdx] || dialogueQuestions[0];
+
+        const compSwipe = makeSwipeHandlers(
+          () => setCurrentDialogueQuizIdx((i) => Math.min(totalCompQ - 1, i + 1)),
+          () => setCurrentDialogueQuizIdx((i) => Math.max(0, i - 1))
+        );
+
+        const KEY_PHRASES = [
+          {
+            id: 'kp-1',
+            en: 'Nothing looks broken',
+            np: 'केही भाँचिएको देखिँदैन',
+          },
+          {
+            id: 'kp-2',
+            en: 'Without a doubt',
+            np: 'निःसन्देह / पक्कै पनि',
+          },
+          {
+            id: 'kp-3',
+            en: 'Take a calm breath',
+            np: 'शान्त सास फेर्नुहोस्',
+          },
+          {
+            id: 'kp-4',
+            en: 'Wrap it gently',
+            np: 'यसलाई बिस्तारै बाँध्नुहोस्',
+          },
+          {
+            id: 'kp-5',
+            en: 'Sign at the reception desk',
+            np: 'रिसेप्सनमा हस्ताक्षर गर्नुहोस्',
+          },
+        ];
+
+        const savedPhraseCount = Object.values(savedPhraseIds).filter(Boolean).length;
+
+        const renderHighlightedDialogueText = (text: string, highlights: string[]) => {
+          if (!highlights || highlights.length === 0) return text;
+          const escaped = highlights
+            .map((h) => h.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+            .filter(Boolean);
+          if (escaped.length === 0) return text;
+          const regex = new RegExp(`(\\b(?:${escaped.join('|')})\\b)`, 'gi');
+          const parts = text.split(regex);
+          return parts.map((part, i) => {
+            const isMatch = highlights.some((h) => h.toLowerCase() === part.toLowerCase());
+            if (isMatch) {
+              return (
+                <strong
+                  key={i}
+                  className="text-[#9E2A2B] dark:text-[#F87171] font-bold underline decoration-dotted underline-offset-4"
+                >
+                  {part}
+                </strong>
+              );
+            }
+            return <span key={i}>{part}</span>;
+          });
+        };
+
+        return (
+          <div className="space-y-5 animate-fade-up">
+            {/* Step Header */}
+            <div className="flex items-baseline justify-between gap-2">
+              <h2 className="serif text-xl sm:text-2xl font-bold text-[#1C1917] dark:text-[#F5F2EB] m-0">
+                Real-life dialogue
+              </h2>
+              <span className="text-xs font-medium text-[#6E685F] dark:text-[#A8A29E]">
+                Step 5 of 5
+              </span>
+            </div>
+
+            {/* 2-Column Split Grid (PDF Pages 9 & 10) */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+              {/* LEFT COLUMN: Dark Audio Player + Toggles + Alternating Chat Bubbles */}
+              <div className="lg:col-span-7 space-y-4">
+                {/* 1. Dark Espresso Audio Player Card */}
+                <section className="rounded-[24px] bg-[#1C1917] text-[#F5F2EB] p-5 sm:p-6 space-y-4">
+                  <div>
+                    <div className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-[#E9C77B]">
+                      SCENE · CLINIC VISIT
+                    </div>
+                    <h3 className="serif text-xl sm:text-2xl font-bold text-[#F5F2EB] m-0 mt-1">
+                      {dlg?.title || 'At the community clinic'}
+                    </h3>
+                    {languageMode !== 'english-only' && (
+                      <p className="font-nepali text-xs sm:text-sm text-[#C9C1B4] m-0 mt-0.5">
+                        {dlg?.nepaliTitle || 'सामुदायिक क्लिनिकमा (डाक्टर र बिरामीबीच संवाद)'}
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Player Controls Row */}
+                  <div className="flex flex-wrap items-center gap-3">
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setActiveDialogueLineIdx((prev) =>
+                            prev !== null ? Math.max(0, prev - 1) : 0
+                          )
+                        }
+                        aria-label="Previous line"
+                        className="w-9 h-9 rounded-full bg-[#2A2520] border border-white/10 flex items-center justify-center text-[#F5F2EB] hover:bg-[#3A332C]"
+                      >
+                        <ChevronLeft className="w-4 h-4" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handlePlayFullDialogue(dialoguePlaybackRate)}
+                        aria-label={isPlayingFullDialogue ? 'Stop dialogue' : 'Play dialogue'}
+                        className="w-11 h-11 rounded-full bg-[#9E2A2B] hover:bg-[#872223] text-white flex items-center justify-center shadow-sm transition-colors"
+                      >
+                        {isPlayingFullDialogue ? (
+                          <Square className="w-4 h-4 fill-current" />
+                        ) : (
+                          <Play className="w-4 h-4 fill-current ml-0.5" />
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setActiveDialogueLineIdx((prev) =>
+                            prev !== null ? Math.min(totalLines - 1, prev + 1) : 1
+                          )
+                        }
+                        aria-label="Next line"
+                        className="w-9 h-9 rounded-full bg-[#2A2520] border border-white/10 flex items-center justify-center text-[#F5F2EB] hover:bg-[#3A332C]"
+                      >
+                        <ChevronRight className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    {/* Progress Bar */}
+                    <div className="flex-1 min-w-[140px] space-y-1">
+                      <div className="h-1.5 rounded-full bg-[#2E2924] overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-[#E9C77B] transition-all duration-300"
+                          style={{
+                            width: `${totalLines > 0 ? ((curLineIdx + 1) / totalLines) * 100 : 33}%`,
+                          }}
+                        />
+                      </div>
+                      <div className="flex items-center justify-between text-[11px] text-[#C9C1B4]">
+                        <span>
+                          Line {curLineIdx + 1} of {totalLines}
+                        </span>
+                        <span>~1 min</span>
+                      </div>
+                    </div>
+
+                    {/* Speed Pills: 0.5x | 0.75x | 1.0x */}
+                    <div className="inline-flex items-center p-1 rounded-full bg-[#2A2520] border border-white/10">
+                      {([0.5, 0.75, 1.0] as const).map((spd) => (
+                        <button
+                          key={spd}
+                          type="button"
+                          onClick={() => setDialoguePlaybackRate(spd)}
+                          className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-colors ${
+                            dialoguePlaybackRate === spd
+                              ? 'bg-[#9E2A2B] text-white'
+                              : 'text-[#C9C1B4] hover:text-white'
+                          }`}
+                        >
+                          {spd === 1 ? '1.0×' : `${spd}×`}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </section>
+
+                {/* 2. Toggles Bar: नेपाली अर्थ + Role-play Aarav */}
+                <div className="card px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setShowDialogueNepali((prev) => !prev)}
+                    className="inline-flex items-center gap-2.5 text-xs sm:text-sm font-semibold text-[#1C1917] dark:text-[#F5F2EB]"
+                  >
+                    <span
+                      className={`w-9 h-5 rounded-full p-0.5 transition-colors flex items-center ${
+                        showDialogueNepali ? 'bg-[#9E2A2B] justify-end' : 'bg-[#DFD7C8] dark:bg-[#3A332D] justify-start'
+                      }`}
+                    >
+                      <span className="w-4 h-4 rounded-full bg-white shadow-xs" />
+                    </span>
+                    <span className="font-nepali">नेपाली अर्थ</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setRolePlaySpeaker((prev) => (prev === 'B' ? 'off' : 'B'))
+                    }
+                    className="inline-flex items-center gap-2.5 text-xs sm:text-sm font-semibold text-[#1C1917] dark:text-[#F5F2EB]"
+                  >
+                    <span
+                      className={`w-9 h-5 rounded-full p-0.5 transition-colors flex items-center ${
+                        rolePlaySpeaker !== 'off'
+                          ? 'bg-[#9E2A2B] justify-end'
+                          : 'bg-[#DFD7C8] dark:bg-[#3A332D] justify-start'
+                      }`}
+                    >
+                      <span className="w-4 h-4 rounded-full bg-white shadow-xs" />
+                    </span>
+                    <span>Role-play {lines[1]?.speaker || 'Aarav'}</span>
+                  </button>
+                </div>
+
+                {/* 3. Alternating Chat Bubbles (DG on Left, Aarav on Right) */}
+                <div className="space-y-3.5">
+                  {lines.map((line, idx) => {
+                    const lineId = `dlg-${lecture.id}-${idx}`;
+                    const isEven = idx % 2 === 0;
+                    const speakerIdx = (idx % 2) as 0 | 1;
+                    const isActive =
+                      activeDialogueLineIdx === idx ||
+                      speakingId === `${lineId}-norm` ||
+                      speakingId === `${lineId}-slow` ||
+                      (!isPlayingFullDialogue && activeDialogueLineIdx === null && idx === 1);
+                    const initials = line.speaker
+                      .split(/\s+/)
+                      .map((w) => w.replace(/[^A-Za-z]/g, '').charAt(0))
+                      .join('')
+                      .slice(0, 2)
+                      .toUpperCase();
+
+                    return (
+                      <div
+                        key={lineId}
+                        className={`flex items-start gap-2.5 ${
+                          isEven ? 'justify-start' : 'justify-end'
+                        }`}
+                      >
+                        {isEven && (
+                          <span className="w-8 h-8 rounded-full bg-[#EFE9DD] dark:bg-[#2A2520] text-[#1C1917] dark:text-[#F5F2EB] text-xs font-bold flex items-center justify-center shrink-0 mt-1">
+                            {initials || 'DG'}
+                          </span>
+                        )}
+
+                        <div
+                          className={`max-w-[88%] sm:max-w-[82%] rounded-[22px] p-4 sm:p-5 border transition-all space-y-2 ${
+                            isActive
+                              ? 'bg-[#FBF6F4] dark:bg-[#261B1A] border-[#9E2A2B] shadow-xs'
+                              : isEven
+                              ? 'bg-white dark:bg-[#1F1C18] border-[#E7E0D6] dark:border-[#2E2924]'
+                              : 'bg-[#FAF7F2] dark:bg-[#141210] border-[#E7E0D6] dark:border-[#2E2924]'
+                          }`}
+                        >
+                          <div className="text-[10px] font-extrabold uppercase tracking-[0.1em] text-[#8C857B]">
+                            {line.speaker.toUpperCase()} · {line.role.toUpperCase()}
+                          </div>
+
+                          <p className="text-sm sm:text-[15px] text-[#1C1917] dark:text-[#F5F2EB] leading-relaxed m-0">
+                            {renderHighlightedDialogueText(line.english, line.highlightedWords)}
+                          </p>
+
+                          {showDialogueNepali && (
+                            <p className="font-nepali text-xs sm:text-sm text-[#6E685F] dark:text-[#A8A29E] m-0">
+                              {line.nepali}
+                            </p>
+                          )}
+
+                          <div className="flex flex-wrap items-center gap-2 pt-1">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setActiveDialogueLineIdx(idx);
+                                handleSpeak(
+                                  line.english,
+                                  `${lineId}-norm`,
+                                  preferredSpeechRate,
+                                  speakerIdx
+                                );
+                              }}
+                              className="min-h-[32px] px-3 py-1 rounded-full bg-white dark:bg-[#1F1C18] border border-[#E7E0D6] dark:border-[#2E2924] text-xs font-semibold text-[#1C1917] dark:text-[#F5F2EB] inline-flex items-center gap-1.5 hover:border-[#9E2A2B]"
+                            >
+                              <Volume2 className="w-3.5 h-3.5 text-[#9E2A2B]" />
+                              <span>Listen line</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setActiveDialogueLineIdx(idx);
+                                handleSpeak(line.english, `${lineId}-slow`, 0.65, speakerIdx);
+                              }}
+                              className="min-h-[32px] px-3 py-1 rounded-full bg-white dark:bg-[#1F1C18] border border-[#E7E0D6] dark:border-[#2E2924] text-xs font-semibold text-[#6E685F] dark:text-[#A8A29E] hover:border-[#9E2A2B]"
+                            >
+                              0.65×
+                            </button>
+
+                            {rolePlaySpeaker !== 'off' && (
+                              <button
+                                type="button"
+                                onClick={() => handleDialogueLineMicPractice(idx, line.english)}
+                                className="min-h-[32px] px-3 py-1 rounded-full bg-[#F8E7E3] text-[#9E2A2B] text-xs font-semibold inline-flex items-center gap-1"
+                              >
+                                <Mic className="w-3 h-3" />
+                                <span>Speak</span>
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        {!isEven && (
+                          <span className="w-8 h-8 rounded-full bg-[#F8E7E3] dark:bg-[#9E2A2B]/30 text-[#9E2A2B] dark:text-[#F87171] text-xs font-bold flex items-center justify-center shrink-0 mt-1">
+                            {initials || 'A'}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* RIGHT COLUMN: Comprehension + Key Phrases to Keep + Say it like the doctor */}
+              <div className="lg:col-span-5 space-y-5">
+                {/* 1. Comprehension Card (Paginated 1 of 3) */}
+                {activeCompQ && (
+                  <section {...compSwipe} className="card p-5 sm:p-6 space-y-4">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <h3 className="serif text-lg font-bold text-[#1C1917] dark:text-[#F5F2EB] m-0">
+                        Comprehension
+                      </h3>
+                      <span className="font-ipa text-xs font-bold text-[#6E685F]">
+                        Question {safeCompIdx + 1} of {totalCompQ}
+                      </span>
+                    </div>
+
+                    <div className="p-4 rounded-2xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] space-y-3">
+                      <p className="serif text-base font-bold text-[#1C1917] dark:text-[#F5F2EB] m-0">
+                        {activeCompQ.question}
+                      </p>
+
+                      <div className="space-y-2">
+                        {activeCompQ.options.map((opt) => {
+                          const selected = dialogueAnswers[activeCompQ.id];
+                          const isThisSelected = selected === opt;
+                          const isThisRight = opt === activeCompQ.correctAnswer;
+
+                          let btnClass =
+                            'bg-white dark:bg-[#1F1C18] border-[#E7E0D6] dark:border-[#2E2924] text-[#1C1917] dark:text-[#F5F2EB] hover:border-[#9E2A2B]';
+                          if (selected) {
+                            if (isThisRight) {
+                              btnClass =
+                                'bg-[#E2EFE8] dark:bg-emerald-950/50 border-[#2D6A4F] text-[#1F5C3D] dark:text-emerald-300 font-bold';
+                            } else if (isThisSelected) {
+                              btnClass =
+                                'bg-[#F8E7E3] dark:bg-red-950/50 border-[#9E2A2B] text-[#9E2A2B] dark:text-red-300 line-through';
+                            }
+                          }
+
+                          return (
+                            <button
+                              key={opt}
+                              type="button"
+                              onClick={() => handleSelectDialogueAnswer(activeCompQ, opt)}
+                              className={`w-full min-h-[44px] px-4 py-2.5 rounded-xl border text-left text-xs sm:text-sm font-medium transition-all flex items-center justify-between gap-2 ${btnClass}`}
+                            >
+                              <span>{opt}</span>
+                              {selected && isThisRight && <Check className="w-4 h-4 shrink-0" />}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {dialogueAnswers[activeCompQ.id] && (
+                        <p className="text-xs text-[#57534E] dark:text-[#A8A29E] pt-1 m-0">
+                          {activeCompQ.explanationEnglish}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <button
+                        type="button"
+                        disabled={safeCompIdx <= 0}
+                        onClick={() => setCurrentDialogueQuizIdx((i) => Math.max(0, i - 1))}
+                        className="min-h-[36px] px-3.5 py-1.5 rounded-full border border-[#E7E0D6] dark:border-[#2E2924] font-semibold text-[#6E685F] disabled:opacity-35 inline-flex items-center gap-1"
+                      >
+                        <ChevronLeft className="w-3.5 h-3.5" />
+                        <span>Prev</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={safeCompIdx >= totalCompQ - 1}
+                        onClick={() =>
+                          setCurrentDialogueQuizIdx((i) => Math.min(totalCompQ - 1, i + 1))
+                        }
+                        className="min-h-[36px] px-3.5 py-1.5 rounded-full border border-[#E7E0D6] dark:border-[#2E2924] font-semibold text-[#1C1917] dark:text-[#F5F2EB] disabled:opacity-35 inline-flex items-center gap-1"
+                      >
+                        <span>Next</span>
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </section>
+                )}
+
+                {/* 2. Key Phrases to Keep Card */}
+                <section className="card p-5 sm:p-6 space-y-3.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="serif text-lg font-bold text-[#1C1917] dark:text-[#F5F2EB] m-0">
+                      Key phrases to keep
+                    </h3>
+                    <span className="px-3 py-1 rounded-full bg-[#F8E7E3] dark:bg-[#9E2A2B]/25 text-[#9E2A2B] dark:text-[#F87171] text-xs font-bold">
+                      {savedPhraseCount} saved
+                    </span>
+                  </div>
+
+                  <div className="space-y-2">
+                    {KEY_PHRASES.map((phr) => {
+                      const saved = Boolean(savedPhraseIds[phr.id]);
+                      return (
+                        <div
+                          key={phr.id}
+                          className="p-3.5 rounded-2xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] flex items-center justify-between gap-3"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => handleSpeak(phr.en, `phr-${phr.id}`, preferredSpeechRate)}
+                            className="text-left min-w-0 flex-1"
+                          >
+                            <div className="text-xs sm:text-sm font-bold text-[#1C1917] dark:text-[#F5F2EB]">
+                              {phr.en}
+                            </div>
+                            {languageMode !== 'english-only' && (
+                              <div className="font-nepali text-xs text-[#6E685F] dark:text-[#A8A29E] mt-0.5">
+                                {phr.np}
+                              </div>
+                            )}
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSavedPhraseIds((prev) => ({
+                                ...prev,
+                                [phr.id]: !prev[phr.id],
+                              }))
+                            }
+                            aria-label="Save phrase"
+                            className={`w-9 h-9 rounded-full border flex items-center justify-center shrink-0 transition-colors ${
+                              saved
+                                ? 'bg-[#F8E7E3] border-[#9E2A2B]/40 text-[#9E2A2B] dark:bg-[#9E2A2B]/25 dark:text-[#F87171]'
+                                : 'bg-white dark:bg-[#1F1C18] border-[#E7E0D6] dark:border-[#2E2924] text-[#6E685F] hover:border-[#9E2A2B]'
+                            }`}
+                          >
+                            {saved ? (
+                              <BookmarkCheck className="w-4 h-4" />
+                            ) : (
+                              <Bookmark className="w-4 h-4" />
+                            )}
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+
+                {/* 3. Say it like the doctor Card */}
+                <section className="card p-5 sm:p-6 space-y-3.5">
+                  <div>
+                    <h3 className="serif text-lg font-bold text-[#1C1917] dark:text-[#F5F2EB] m-0">
+                      Say it like the doctor
+                    </h3>
+                    <p className="text-xs text-[#6E685F] dark:text-[#A8A29E] m-0 mt-0.5">
+                      Stress the bold words, keep the silent letters silent
+                    </p>
+                  </div>
+
+                  <div className="p-4 rounded-2xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] space-y-3">
+                    <p className="serif text-base sm:text-lg text-[#1C1917] dark:text-[#F5F2EB] leading-relaxed m-0">
+                      “Take a <strong className="text-[#9E2A2B] dark:text-[#F87171]">calm</strong> breath —{' '}
+                      <strong className="text-[#9E2A2B] dark:text-[#F87171]">nothing</strong> looks{' '}
+                      <strong className="text-[#9E2A2B] dark:text-[#F87171]">broken</strong>.”
+                    </p>
+                    <div className="flex items-center justify-between gap-2 pt-1">
+                      <span className="font-ipa text-xs text-[#6E685F] dark:text-[#A8A29E]">
+                        /kɑːm/ · silent “l”
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleSpeak(
+                              'Take a calm breath — nothing looks broken.',
+                              'doctor-line-practice',
+                              0.85
+                            )
+                          }
+                          aria-label="Listen to doctor line"
+                          className="w-9 h-9 rounded-full bg-white dark:bg-[#1F1C18] border border-[#E7E0D6] dark:border-[#2E2924] flex items-center justify-center text-[#1C1917] dark:text-[#F5F2EB] hover:border-[#9E2A2B]"
+                        >
+                          <Volume2 className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleDialogueLineMicPractice(
+                              0,
+                              'Take a calm breath — nothing looks broken.'
+                            )
+                          }
+                          aria-label="Practice speaking doctor line"
+                          className="w-9 h-9 rounded-full bg-[#9E2A2B] text-white flex items-center justify-center hover:bg-[#872223]"
+                        >
+                          <Mic className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </section>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       </div>
 
-      {/* .lm-rail (desktop): notes, mistake notes, study cheat sheet */}
-      <aside className="hidden xl:flex flex-col gap-3.5 sticky top-20 self-start" aria-label="Notes and tools">
+      {/* ===================================================================== */}
+      {/* DESKTOP STICKY RIGHT RAIL (330px): Notes, Mistake Notes & Cheat Sheet */}
+      {/* ===================================================================== */}
+      <aside className="hidden xl:flex flex-col gap-4 sticky top-20 self-start" aria-label="Notes and tools">
+        {/* 1. My lecture notes */}
         <section className="card !p-4 flex flex-col gap-2.5">
-          <div className="sec">
-            <h2 className="h3 inline-flex gap-2 items-center text-[#1C1917] dark:text-[#F5F2EB]">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="serif text-base font-bold inline-flex gap-2 items-center text-[#1C1917] dark:text-[#F5F2EB] m-0">
               <span className="ico xs i-ochre">
                 <FileText className="w-3.5 h-3.5" />
               </span>
               My lecture notes
             </h2>
-            <span className="muted text-[11px]">{scratchpadDraft.trim().length} chars</span>
+            <span className="text-[11px] text-[#6E685F] dark:text-[#A8A29E]">
+              {scratchpadDraft.trim().length} chars
+            </span>
           </div>
           <textarea
-            rows={5}
+            rows={4}
             aria-label="Lecture notes"
             value={scratchpadDraft}
             onChange={(e) => {
@@ -3707,99 +4124,163 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
                 setScratchpadSavedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
               }
             }}
-            placeholder="Your own reminders, memory tricks, pronunciation cues…"
-            className="w-full text-sm border border-[#DFD7C8] dark:border-[#3A332D] rounded-[14px] p-3 bg-[#FAF8F4] dark:bg-[#141210] text-[#1C1917] dark:text-[#F5F2EB] resize-y focus:outline-none focus:border-[#9E2A2B]"
+            placeholder='Remember: in "knight", K and GH are silent. Nepali SOV → English SVO.'
+            className="w-full text-xs sm:text-sm border border-[#DFD7C8] dark:border-[#3A332D] rounded-2xl p-3 bg-[#FAF8F4] dark:bg-[#141210] text-[#1C1917] dark:text-[#F5F2EB] resize-y focus:outline-none focus:border-[#9E2A2B]"
           />
-          <span className="muted text-xs inline-flex gap-1.5 items-center">
-            <Check className="w-3.5 h-3.5" />
-            {scratchpadSavedAt ? `Auto-saved ${scratchpadSavedAt}` : 'Auto-saved'} · printed on your study sheet
+          <span className="text-[11px] text-[#6E685F] dark:text-[#A8A29E] inline-flex gap-1.5 items-center">
+            <Check className="w-3.5 h-3.5 text-[#2D6A4F]" />
+            Auto-saved · printed on your study sheet
           </span>
         </section>
-        <section className="card !p-4 flex flex-col gap-2.5">
-          <div className="sec">
-            <h2 className="h3 inline-flex gap-2 items-center text-[#1C1917] dark:text-[#F5F2EB]">
+
+        {/* 2. Mistake notes with inline Drill & New mistake note form */}
+        <section className="card !p-4 flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="serif text-base font-bold inline-flex gap-2 items-center text-[#1C1917] dark:text-[#F5F2EB] m-0">
               <span className="ico xs i-crim">
                 <AlertTriangle className="w-3.5 h-3.5" />
               </span>
               Mistake notes
             </h2>
-            <span className="tag t-crim">{lectureMistakes.length}</span>
+            <span className="px-2.5 py-0.5 rounded-full bg-[#F8E7E3] text-[#9E2A2B] dark:bg-[#9E2A2B]/25 dark:text-[#F87171] text-xs font-bold">
+              {lectureMistakes.length}
+            </span>
           </div>
+
           {lectureMistakes.length === 0 ? (
-            <div className="tag t-sage !px-3 !py-2.5 !text-[13px] !whitespace-normal">
-              <CheckCircle2 className="w-4 h-4" />
-              No mistakes logged for this lecture yet
+            <div className="p-3 rounded-2xl bg-[#E2EFE8]/60 dark:bg-emerald-950/30 border border-[#B8D8C7] dark:border-emerald-800 text-xs text-[#1F5C3D] dark:text-emerald-300 flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>No mistakes logged yet — add your own below!</span>
             </div>
           ) : (
-            lectureMistakes.slice(0, 3).map((m) => (
-              <div
-                key={m.id}
-                className="border border-[#EFE9DD] dark:border-[#2E2924] rounded-[14px] px-3 py-2.5 flex flex-col gap-2 bg-white dark:bg-[#141210]"
-              >
-                <div className="flex justify-between gap-2">
-                  <span className="min-w-0">
-                    <strong className="block text-sm text-[#1C1917] dark:text-[#F5F2EB] truncate">{m.correctAnswer}</strong>
-                    <span className="muted block text-xs line-clamp-2">{m.userNote || m.explanation}</span>
-                  </span>
-                  <span className="muted text-[11px] whitespace-nowrap">{m.consecutiveCorrect}/2</span>
+            <div className="space-y-2.5 max-h-[340px] overflow-y-auto pr-0.5">
+              {lectureMistakes.slice(0, 3).map((m) => (
+                <div
+                  key={m.id}
+                  className="border border-[#EFE9DD] dark:border-[#2E2924] rounded-2xl p-3 flex flex-col gap-2 bg-[#FAF7F2] dark:bg-[#141210]"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <strong className="serif text-sm font-bold text-[#1C1917] dark:text-[#F5F2EB] truncate">
+                      {m.correctAnswer}
+                    </strong>
+                    <span className="font-ipa text-[10px] px-2 py-0.5 rounded-full bg-white dark:bg-[#1F1C18] border border-[#E7E0D6] dark:border-[#2E2924] text-[#6E685F] shrink-0">
+                      {m.consecutiveCorrect}/3 correct
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-[#6E685F] dark:text-[#A8A29E] m-0 leading-snug">
+                    {m.userNote || m.explanation}
+                  </p>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      value={mistakeDrillInputs[m.id] || ''}
+                      onChange={(e) =>
+                        setMistakeDrillInputs((prev) => ({ ...prev, [m.id]: e.target.value }))
+                      }
+                      placeholder="Type it correctly..."
+                      className="flex-1 min-w-0 min-h-[34px] px-2.5 py-1 rounded-xl bg-white dark:bg-[#1F1C18] border border-[#DFD7C8] dark:border-[#3A332D] text-xs text-[#1C1917] dark:text-[#F5F2EB]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const typed = (mistakeDrillInputs[m.id] || '').trim().toLowerCase();
+                        const target = m.correctAnswer.trim().toLowerCase();
+                        if (!typed) return;
+                        const matched = typed === target;
+                        if (matched) {
+                          speechService.playCorrectTone();
+                        } else {
+                          speechService.playWrongTone();
+                        }
+                        if (onPracticeMistake) {
+                          onPracticeMistake(m.id, matched);
+                        }
+                        setMistakeDrillInputs((prev) => ({ ...prev, [m.id]: '' }));
+                      }}
+                      className="min-h-[34px] px-3 py-1 rounded-xl bg-white dark:bg-[#1F1C18] border border-[#DFD7C8] dark:border-[#3A332D] text-xs font-bold text-[#1C1917] dark:text-[#F5F2EB] hover:border-[#9E2A2B] inline-flex items-center gap-1 shrink-0"
+                    >
+                      <RefreshCw className="w-3 h-3" />
+                      <span>Drill</span>
+                    </button>
+                  </div>
                 </div>
-                <span className="track !h-1">
-                  <span className="fill" style={{ width: `${Math.min(100, (m.consecutiveCorrect / 2) * 100)}%`, background: '#2D6A4F' }} />
-                </span>
-              </div>
-            ))
+              ))}
+            </div>
           )}
-          <button
-            type="button"
-            onClick={() => {
-              setShowMistakeNotesDrawer(true);
-              window.scrollTo({ top: 0, behavior: scrollBehavior() });
-            }}
-            className="btn btn-g btn-sm"
+
+          {/* New mistake note inline form */}
+          <form
+            onSubmit={handleCreateCustomMistakeNote}
+            className="pt-2.5 border-t border-[#EFE9DD] dark:border-[#2E2924] space-y-2"
           >
-            <Plus className="w-4 h-4" />
-            Re-drill & add notes
-          </button>
+            <div className="text-[11px] font-bold text-[#1C1917] dark:text-[#F5F2EB]">
+              New mistake note
+            </div>
+            <input
+              type="text"
+              value={customNoteWord}
+              onChange={(e) => setCustomNoteWord(e.target.value)}
+              placeholder="Word or phrase"
+              className="w-full min-h-[36px] px-3 py-1.5 rounded-xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#DFD7C8] dark:border-[#3A332D] text-xs text-[#1C1917] dark:text-[#F5F2EB]"
+            />
+            <input
+              type="text"
+              value={customNoteText}
+              onChange={(e) => setCustomNoteText(e.target.value)}
+              placeholder="What went wrong?"
+              className="w-full min-h-[36px] px-3 py-1.5 rounded-xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#DFD7C8] dark:border-[#3A332D] text-xs text-[#1C1917] dark:text-[#F5F2EB]"
+            />
+            <button
+              type="submit"
+              disabled={!customNoteWord.trim() || !customNoteText.trim()}
+              className="w-full min-h-[38px] rounded-full bg-[#9E2A2B] hover:bg-[#872223] disabled:opacity-45 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Save note</span>
+            </button>
+          </form>
         </section>
-        <section className="card ink !p-4 flex flex-col gap-2.5">
-          <h2 className="h3 inline-flex gap-2 items-center">
-            <span className="ico xs bg-[#3A2F22] text-[#E9C77B] dark:bg-[#F2EBDC] dark:text-[#8C6527]">
+
+        {/* 3. Study cheat sheet dark card */}
+        <section className="rounded-[22px] bg-[#1C1917] text-[#F5F2EB] p-4 flex flex-col gap-3">
+          <h2 className="serif text-base font-bold inline-flex gap-2 items-center text-[#F5F2EB] m-0">
+            <span className="w-6 h-6 rounded-lg bg-[#3A2F22] text-[#E9C77B] flex items-center justify-center">
               <Printer className="w-3.5 h-3.5" />
             </span>
             Study cheat sheet
           </h2>
-          <div className="flex flex-col gap-1.5 text-[12.5px] leading-[1.5] text-[#C9C1B4] dark:text-[#57534E]">
+          <div className="flex flex-col gap-1.5 text-xs leading-relaxed text-[#C9C1B4]">
             <span>
-              <strong className="text-[#F5F2EB] dark:text-[#1C1917]">{lecture.moduleA_vocabulary.length} core words</strong> ·{' '}
-              {lecture.moduleA_vocabulary.slice(0, 5).map((v) => v.word.toLowerCase()).join(', ')}…
+              <strong className="text-[#F5F2EB]">{allStepOneWords.length} words</strong> ·{' '}
+              {allStepOneWords.slice(0, 5).map((v) => v.word.toLowerCase()).join(', ')}…
             </span>
             <span>
-              <strong className="text-[#F5F2EB] dark:text-[#1C1917]">Spelling</strong> · {lecture.moduleC_spelling.ruleTitle}
+              <strong className="text-[#F5F2EB]">Spelling</strong> · Drop -e before vowels, keep before consonants
             </span>
             <span>
-              <strong className="text-[#F5F2EB] dark:text-[#1C1917]">Grammar</strong> · {lecture.moduleD_grammar.topicTitle}
+              <strong className="text-[#F5F2EB]">Grammar</strong> · English S-V-O + manner adverb at the end
             </span>
             <span>
-              <strong className="text-[#F5F2EB] dark:text-[#1C1917]">Your notes</strong> · {scratchpadDraft.trim() ? 'included' : 'none yet'}
+              <strong className="text-[#F5F2EB]">Your notes</strong> · {scratchpadDraft.trim() ? 'included' : 'none yet'}
             </span>
           </div>
           <button
             type="button"
             onClick={() => setShowCheatSheet(true)}
-            className="btn bg-[#F5F2EB] text-[#1C1917] hover:bg-white dark:bg-[#1C1917] dark:text-[#F5F2EB]"
+            className="w-full min-h-[40px] rounded-full bg-[#F5F2EB] text-[#1C1917] hover:bg-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
           >
-            <Printer className="w-4 h-4" />
-            Print / save PDF
+            <Printer className="w-3.5 h-3.5" />
+            <span>Print / save PDF</span>
           </button>
         </section>
       </aside>
       </div>
 
       {/* ===================================================================== */}
-      {/* UNIFIED STICKY BOTTOM ACTION BAR (Mobile & Desktop Safe-Area Footer)  */}
+      {/* UNIFIED STICKY BOTTOM ACTION BAR (Matches PDF Footer)                 */}
       {/* ===================================================================== */}
-      <div className="sticky bottom-16 md:bottom-0 z-30 -mx-[0.625rem] sm:-mx-[1rem] lg:-mx-[1.5rem] mt-6 bg-white dark:bg-[#1A1714] border-t border-[#EAE4D8] dark:border-[#2E2924] shadow-[0_-10px_24px_-18px_rgba(28,25,23,0.4)]">
-        <div className="flex items-center gap-2.5 px-3.5 md:px-8 pt-2.5 pb-3 md:py-3 max-w-[1180px] mx-auto">
+      <div className="sticky bottom-16 md:bottom-0 z-30 -mx-[0.625rem] sm:-mx-[1rem] lg:-mx-[1.5rem] mt-6 bg-white/95 dark:bg-[#1A1714]/95 backdrop-blur-md border-t border-[#EAE4D8] dark:border-[#2E2924] shadow-[0_-10px_24px_-18px_rgba(28,25,23,0.3)]">
+        <div className="flex items-center justify-between gap-2.5 px-3.5 md:px-8 py-2.5 md:py-3 max-w-[1180px] mx-auto">
           <button
             type="button"
             aria-label="Previous step"
@@ -3809,29 +4290,35 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
               speechService.triggerHaptic('light');
               goToModule((activeModule - 1) as ModuleStep);
             }}
-            className={`btn btn-g !min-h-[50px] !rounded-2xl !px-3.5 ${activeModule === 0 ? 'opacity-45 cursor-default' : ''}`}
+            className={`min-h-[44px] px-4 py-2 rounded-full border border-[#DFD7C8] dark:border-[#3A332D] bg-white dark:bg-[#1F1C18] text-xs sm:text-sm font-semibold text-[#1C1917] dark:text-[#F5F2EB] inline-flex items-center gap-1.5 transition-colors ${
+              activeModule === 0 ? 'opacity-40 cursor-default' : 'hover:border-[#9E2A2B]'
+            }`}
           >
-            <ArrowLeft className="w-[18px] h-[18px]" />
-            <span className="hidden md:inline">Previous</span>
+            <ChevronLeft className="w-4 h-4" />
+            <span>Previous</span>
           </button>
 
-          <div className="flex-1 flex flex-col items-center gap-1.5 min-w-0">
-            <span className="flex gap-[5px] items-center" aria-hidden="true">
+          <div className="flex flex-col items-center gap-1 min-w-0">
+            <span className="flex gap-1.5 items-center" aria-hidden="true">
               {MODULE_TABS.map((t) => {
-                const done = isCompleted || completedSteps.includes(t.step);
+                const done = isCompleted || completedSteps.includes(t.step) || t.step < activeModule;
                 const cur = t.step === activeModule;
                 return (
                   <span
                     key={t.step}
                     className={`h-2 rounded-full transition-all duration-300 ${
-                      cur ? 'w-[22px] bg-[#9E2A2B]' : done ? 'w-2 bg-[#2D6A4F]' : 'w-2 bg-[#E6E0D4] dark:bg-[#3A332D]'
+                      cur
+                        ? 'w-6 bg-[#9E2A2B]'
+                        : done
+                        ? 'w-2 bg-[#2D6A4F]'
+                        : 'w-2 bg-[#DFD7C8] dark:bg-[#3A332D]'
                     }`}
                   />
                 );
               })}
             </span>
-            <span className="muted text-[11px] font-semibold truncate">
-              Step {activeModule + 1} of 5 · {MODULE_TABS[activeModule].shortLabel}
+            <span className="text-[11px] text-[#6E685F] dark:text-[#A8A29E] font-medium truncate">
+              Step {activeModule + 1} of 5
             </span>
           </div>
 
@@ -3845,11 +4332,10 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
                 });
                 goToModule((activeModule + 1) as ModuleStep, true);
               }}
-              className="btn btn-p !min-h-[50px] !rounded-2xl"
+              className="min-h-[44px] px-5 py-2 rounded-full bg-[#9E2A2B] hover:bg-[#872223] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 shadow-xs transition-colors"
             >
-              <span className="md:hidden">Continue</span>
-              <span className="hidden md:inline">Continue to step {activeModule + 2}</span>
-              <ArrowRight className="w-[18px] h-[18px]" />
+              <span>Next: {MODULE_TABS[activeModule + 1].shortLabel}</span>
+              <ChevronRight className="w-4 h-4" />
             </button>
           ) : (
             <button
@@ -3861,10 +4347,10 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
                 });
                 handleFinishLecture();
               }}
-              className="btn btn-p !min-h-[50px] !rounded-2xl"
+              className="min-h-[44px] px-5 py-2 rounded-full bg-[#9E2A2B] hover:bg-[#872223] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 shadow-xs transition-colors"
             >
+              <Check className="w-4 h-4" />
               <span>Finish lecture</span>
-              <CheckCircle2 className="w-[18px] h-[18px]" />
             </button>
           )}
         </div>

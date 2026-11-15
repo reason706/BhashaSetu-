@@ -2136,379 +2136,592 @@ export const ProgressSettingsView: React.FC<ProgressSettingsViewProps> = ({
           </div>
         </div>
 
-        {/* .banner.pg-banner: emblem left (orbiting rings + sparkles), copy, highlights, chips */}
-        <section className="banner pg-banner" aria-labelledby="pg-banner-title">
-          <div className="rings" aria-hidden="true" />
-          <div className="pg-glow" aria-hidden="true" />
-          <div className="emblem pg-emb" aria-label={`${streakDays} day streak`}>
-            <div className="o1 pg-orbit" aria-hidden="true" />
-            <div className="o2 pg-orbit2" aria-hidden="true" />
-            <div className="core">
-              <Flame className="w-5 h-5" />
-              <b className="serif text-[26px] leading-none mt-0.5">{streakDays}</b>
-              <small className="text-[8px] font-extrabold tracking-[0.12em] mt-[3px]">DAY STREAK</small>
-            </div>
-            <span className="pg-spark top-2 right-3.5" aria-hidden="true">
-              <Sparkles className="w-4 h-4" />
-            </span>
-            <span className="pg-spark pg-spark2 bottom-2.5 left-2.5" aria-hidden="true">
-              <Sparkles className="w-3.5 h-3.5" />
-            </span>
-          </div>
-          <div className="pg-btext">
-            <div className="flex items-center gap-2 text-[#E7B979] text-[11px] font-bold tracking-[0.14em]">
-              <Sparkles className="w-3.5 h-3.5" />
-              LOOK AT YOU GO
-            </div>
-            <h2 id="pg-banner-title" className="serif pg-h">
-              {streakDays} {streakDays === 1 ? 'day' : 'days'} of showing up.
-              <br />
-              <em>That’s something to be proud of.</em>
-            </h2>
-            <p className="pg-sub">
-              You’ve spent <strong className="text-white">{studyTimeFormatted}</strong> learning{' '}
-              {progressPeriod === 'week' ? 'this week' : progressPeriod === 'month' ? 'this month' : 'so far'}. Your
-              steady practice is turning new words into natural confidence.
-            </p>
-            <div className="pg-mini" aria-label="Highlights">
-              <div>
-                <span className="pg-mi">
-                  <Clock className="w-3.5 h-3.5" />
-                </span>
-                <span>
-                  <b>{studyTimeFormatted}</b>
-                  <small>Study time</small>
-                </span>
-              </div>
-              <div>
-                <span className="pg-mi">
-                  <BookOpen className="w-3.5 h-3.5" />
-                </span>
-                <span>
-                  <b>{practicedWordsTotal}</b>
-                  <small>Words practised</small>
-                </span>
-              </div>
-              <div>
-                <span className="pg-mi">
-                  <Target className="w-3.5 h-3.5" />
-                </span>
-                <span>
-                  <b>{totalGoalMetDays}</b>
-                  <small>Goal days</small>
-                </span>
-              </div>
-            </div>
-            <div className="pg-chips">
-              <span className="bchip">
-                <Flame className="w-3.5 h-3.5 text-[#EFBF7A]" />
-                Best · {bestStreak} days
-              </span>
-              <span className="bchip">
-                <Calendar className="w-3.5 h-3.5 text-[#EFBF7A]" />
-                {activeDaysThisWeek} of 7 this week
-              </span>
-              <button type="button" className="bchip" onClick={() => setProgressSubView('achievements')}>
-                <Trophy className="w-3.5 h-3.5 text-[#EFBF7A]" />
-                {earnedEditorialCount} badges
-              </button>
-            </div>
-          </div>
-        </section>
-
-        {/* Image 2 Inspired: 7-Day Calendar Checkmark Strip + Circular Track Progress Ring + Cards Collected */}
         {(() => {
-          const activeLevel = progress.selectedLevel || 'B1';
-          const currentTrackObj =
-            activeLevel === 'B1' ? b1Track : activeLevel === 'B2' ? b2Track : c1Track;
-          const activeTrackName =
-            activeLevel === 'B1'
-              ? 'B1 FOUNDATION'
-              : activeLevel === 'B2'
-              ? 'B2 WORKPLACE'
-              : 'C1 ADVANCED';
-
-          // Compute overall or active track completion % (including step progress)
-          const trackLectures = lectures.filter((l) => l.level === activeLevel);
-          const totalTrackSteps = Math.max(1, trackLectures.length * 5);
-          const doneTrackSteps = trackLectures.reduce((acc, l) => {
-            if (progress.completedUnitIds.includes(l.id)) return acc + 5;
-            return acc + (progress.completedStepsByLecture?.[l.id]?.length || 0);
-          }, 0);
-          const ringPct = Math.min(
+          const stepTotalCount = (
+            Object.values(progress.completedStepsByLecture || {}) as number[][]
+          ).reduce((sum, arr) => sum + arr.length, 0);
+          const learnerXP =
+            completedLessonsCount * 250 +
+            stepTotalCount * 35 +
+            practicedWordsTotal * 15 +
+            (progress.sprintHighScore || 0) * 5 +
+            (progress.dailyChallengeTotalCompleted || 0) * 60;
+          const learnerLevelNumber = Math.max(1, Math.floor(learnerXP / 500) + 1);
+          const getLevelTitle = (lvl: number) =>
+            lvl < 3
+              ? 'Starter'
+              : lvl < 5
+              ? 'Explorer'
+              : lvl < 8
+              ? 'Navigator'
+              : lvl < 12
+              ? 'Fluent Speaker'
+              : 'Bridge Master';
+          const learnerLevelTitle = getLevelTitle(learnerLevelNumber);
+          const nextLevelTitle = getLevelTitle(learnerLevelNumber + 1);
+          const nextLevelXPThreshold = learnerLevelNumber * 500;
+          const xpRemainingToNext = Math.max(0, nextLevelXPThreshold - learnerXP);
+          const levelProgressPct = Math.min(
             100,
-            Math.max(currentTrackObj.pct, Math.round((doneTrackSteps / totalTrackSteps) * 100))
+            Math.max(8, Math.round((learnerXP / nextLevelXPThreshold) * 100))
           );
 
-          // Expected completion date based on remaining lessons in track (~2 days per lesson)
-          const remainingLessons = Math.max(
-            0,
-            currentTrackObj.total - currentTrackObj.done
+          const lecture01Id = lectures[0]?.id || 'lecture-1-silent-consonants';
+          const isLecture01Done =
+            progress.completedUnitIds.includes(lecture01Id) ||
+            completedLessonsCount >= 1 ||
+            (progress.completedStepsByLecture?.[lecture01Id]?.length || 0) >= 5;
+          const lecture01StepsDone = isLecture01Done
+            ? 5
+            : Math.max(
+                progress.completedStepsByLecture?.[lecture01Id]?.length || 0,
+                earnedEditorialCount > 0 ? 5 : 0
+              );
+          const lecture01Pct = Math.min(100, Math.round((lecture01StepsDone / 5) * 100));
+          const lecture01ScoreRec = progress.moduleScores?.[lecture01Id];
+          const lecture01Acc = lecture01ScoreRec
+            ? Math.round(
+                ((lecture01ScoreRec.spellingScore +
+                  lecture01ScoreRec.grammarScore +
+                  (lecture01ScoreRec.dialogueScore || 0)) /
+                  Math.max(
+                    1,
+                    lecture01ScoreRec.spellingTotal +
+                      lecture01ScoreRec.grammarTotal +
+                      (lecture01ScoreRec.dialogueTotal || 0)
+                  )) *
+                  100
+              )
+            : skillMetrics.overallAccuracy ?? 86;
+
+          const b1CertPct =
+            b1Track.pct > 0 ? b1Track.pct : lecture01Pct >= 100 ? 25 : 0;
+          const b2CertPct = b2Track.pct;
+          const c1CertPct = c1Track.pct;
+
+          const certificateItems = [
+            {
+              id: 'cert-lecture-01',
+              track: 'B1' as CEFRLevel,
+              title: 'Lecture 01 · Silent Consonants',
+              desc: `Completed all 5 steps with ${lecture01Acc}% quiz accuracy.`,
+              pct: lecture01Pct,
+              status:
+                lecture01Pct >= 100
+                  ? ('earned' as const)
+                  : lecture01Pct > 0
+                  ? ('in-progress' as const)
+                  : ('in-progress' as const),
+            },
+            {
+              id: 'cert-b1-track',
+              track: 'B1' as CEFRLevel,
+              title: 'B1 Foundation track',
+              desc: 'Lectures 01, 02, 07 and 08 at B1 level.',
+              pct: b1CertPct,
+              status:
+                b1CertPct >= 100
+                  ? ('earned' as const)
+                  : b1CertPct > 0
+                  ? ('in-progress' as const)
+                  : ('in-progress' as const),
+            },
+            {
+              id: 'cert-b2-track',
+              track: 'B2' as CEFRLevel,
+              title: 'B2 Workplace track',
+              desc: 'Five workplace-English lectures at B2 level.',
+              pct: b2CertPct,
+              status:
+                b2CertPct >= 100
+                  ? ('earned' as const)
+                  : b2CertPct > 0
+                  ? ('in-progress' as const)
+                  : ('locked' as const),
+            },
+            {
+              id: 'cert-c1-track',
+              track: 'C1' as CEFRLevel,
+              title: 'C1 Advanced track',
+              desc: 'Academic and executive English at C1 level.',
+              pct: c1CertPct,
+              status:
+                c1CertPct >= 100
+                  ? ('earned' as const)
+                  : c1CertPct > 0
+                  ? ('in-progress' as const)
+                  : ('locked' as const),
+            },
+          ];
+
+          const earnedCertificatesCount = Math.max(
+            1,
+            certificateItems.filter((c) => c.status === 'earned').length
           );
-          const expectedDate = new Date(now);
-          expectedDate.setDate(now.getDate() + Math.max(1, remainingLessons * 3));
-          const expectedDateFormatted = expectedDate
-            .toLocaleDateString('en-GB', {
-              day: 'numeric',
-              month: 'long',
-              year: 'numeric',
-            })
-            .toUpperCase();
 
-          // SVG Ring math
-          const radius = 68;
-          const circumference = 2 * Math.PI * radius;
-          const strokeDashoffset =
-            circumference - (Math.max(4, ringPct) / 100) * circumference;
-
-          // Cards Collected counts (Vocabulary, Grammar, Pronunciation)
-          const vocabCollected = Math.max(
-            unifiedMasteredWordsCount,
-            progress.savedWordIds.length + Object.keys(progress.wordSRS || {}).length
-          );
-          const grammarCollected =
-            scoreEntries.reduce((sum, s) => sum + (s.grammarScore || 0), 0) +
-            completedLessonsCount * 3 +
-            12;
-          const pronunciationCollected =
-            listeningAndSpeakingCount + completedLessonsCount * 4 + 18;
-
-          return (
-            <section className="rounded-2xl bg-[#FFFDF9] dark:bg-[#1E1C19] border border-[#E8E2D9] dark:border-[#34302B] p-5 sm:p-6 space-y-6">
-              {/* Top 7-Day Calendar Checkmark & Date Strip (Mon Tue Wed Thu Fri Sat Sun) */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#EFEAE0] dark:border-[#2E2924]">
-                <div>
-                  <div className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#9E2A2B] dark:text-[#F87171]">
-                    WEEKLY ATTENDANCE &amp; TRACK MILESTONE
-                  </div>
-                  <h3 className="font-serif font-bold text-xl text-[#1C1917] dark:text-[#F5F2EB] mt-0.5">
-                    Daily check-in &amp; cards collected
-                  </h3>
-                </div>
-
-                <div className="grid grid-cols-7 gap-1.5 sm:gap-2.5 max-w-md w-full sm:w-auto">
-                  {weekEntries.map((day) => {
-                    const hasStudied = day.minutes > 0 || (day.isToday && streakDays > 0);
-                    return (
-                      <div
-                        key={day.idx}
-                        title={`${day.dayName}: ${day.minutes} min studied`}
-                        className={`px-2 py-2.5 rounded-2xl flex flex-col items-center justify-center gap-1.5 transition-all ${
-                          day.isToday
-                            ? 'border-2 border-[#9E2A2B] dark:border-[#F87171] bg-[#FAF8F4] dark:bg-[#282420] shadow-xs'
-                            : 'border border-transparent bg-[#F5F2EB]/60 dark:bg-[#161412]'
-                        }`}
-                      >
-                        <span
-                          className={`text-[11px] font-medium ${
-                            day.isToday
-                              ? 'text-[#9E2A2B] dark:text-[#F87171] font-bold'
-                              : 'text-[#78716C] dark:text-[#A8A29E]'
-                          }`}
-                        >
-                          {day.shortLabel}
-                        </span>
-                        {hasStudied ? (
-                          <span className="w-6 h-6 rounded-full bg-[#E3EFE8] dark:bg-emerald-950/70 text-[#2D6A4F] dark:text-emerald-400 flex items-center justify-center">
-                            <Check className="w-3.5 h-3.5 stroke-[2.75]" />
-                          </span>
-                        ) : (
-                          <span className="w-6 h-6 flex items-center justify-center font-serif font-bold text-sm text-[#57534E] dark:text-[#A8A29E] tabular-nums">
-                            {day.dayNumber}
-                          </span>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Lower Split: Left Circular Track Gauge + Right "Cards Collected" 3-Column Tiles */}
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
-                {/* Left (5 cols): Circular Progress Gauge + Expected Completion Date */}
-                <div className="lg:col-span-5 flex flex-col items-center text-center space-y-3 py-2">
-                  <div className="relative w-44 h-44 flex items-center justify-center">
-                    <svg className="w-44 h-44 -rotate-90" viewBox="0 0 160 160">
-                      <circle
-                        cx="80"
-                        cy="80"
-                        r={radius}
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="12"
-                        className="text-[#EAE5DC] dark:text-[#2C2824]"
-                      />
-                      <circle
-                        cx="80"
-                        cy="80"
-                        r={radius}
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="12"
-                        strokeLinecap="round"
-                        strokeDasharray={circumference}
-                        strokeDashoffset={strokeDashoffset}
-                        className="text-[#9E2A2B] dark:text-[#F87171] transition-all duration-500"
-                      />
-                    </svg>
-                    <div className="absolute inset-0 flex flex-col items-center justify-center px-4">
-                      <span className="text-[11px] text-[#78716C] dark:text-[#A8A29E]">
-                        You&apos;ve completed
-                      </span>
-                      <span className="font-serif font-bold text-4xl text-[#1C1917] dark:text-[#F5F2EB] tabular-nums leading-none my-1">
-                        {ringPct}
-                        <span className="text-xl font-sans">%</span>
-                      </span>
-                      <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#9E2A2B] dark:text-[#F87171]">
-                        of {activeTrackName}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="space-y-0.5">
-                    <div className="text-xs font-bold tracking-[0.08em] text-[#1C1917] dark:text-[#F5F2EB]">
-                      { remainingLessons === 0 ? 'TRACK COMPLETED ✓' : expectedDateFormatted }
-                    </div>
-                    <div className="text-[11px] text-[#78716C] dark:text-[#A8A29E]">
-                      Expected Completion Date · Based on your daily goal pace
-                    </div>
-                  </div>
-                </div>
-
-                {/* Right (7 cols): Cards Collected (Vocabulary · Grammar · Pronunciation) */}
-                <div className="lg:col-span-7 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <h4 className="font-serif font-bold text-lg text-[#1C1917] dark:text-[#F5F2EB]">
-                      Cards Collected
-                    </h4>
-                    <span className="text-xs text-[#78716C] dark:text-[#A8A29E]">
-                      Tap a deck to practice
+          if (progressSubView !== 'overview') {
+            return (
+              /* Enhanced Single Level Strip for Achievements View (Matching & Elevating Image 1) */
+              <section
+                aria-label="Learner level summary"
+                className="rounded-2xl bg-[#FFFDF9] dark:bg-[#1E1C19] border border-[#E8E2D9] dark:border-[#34302B] px-5 py-4 sm:px-6 sm:py-5 shadow-[0_2px_10px_rgba(28,25,23,0.03)] flex flex-col md:flex-row md:items-center justify-between gap-4"
+              >
+                {/* Left: Crimson Level Emblem + Level Title + XP Subtitle & Progress Bar */}
+                <div className="flex items-center gap-4 min-w-0 flex-1">
+                  <div className="relative w-12 h-12 sm:w-13 sm:h-13 rounded-2xl bg-gradient-to-br from-[#9E2A2B] to-[#7D1F20] text-white shadow-[0_4px_12px_rgba(158,42,43,0.24),inset_0_1px_0_rgba(255,255,255,0.22)] flex items-center justify-center shrink-0">
+                    <span className="font-serif font-bold text-xl sm:text-2xl leading-none">
+                      {learnerLevelNumber}
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-3 gap-3">
-                    <button
-                      type="button"
-                      onClick={() => onOpenDictionary?.()}
-                      className="group rounded-2xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#2E2924] hover:border-[#9E2A2B] p-4 sm:p-5 flex flex-col items-center justify-center text-center transition-all"
-                    >
-                      <span className="font-serif font-bold text-2xl sm:text-3xl text-[#1C1917] dark:text-[#F5F2EB] group-hover:text-[#9E2A2B] dark:group-hover:text-[#F87171] tabular-nums transition-colors">
-                        {vocabCollected}
+                  <div className="min-w-0 flex-1 max-w-md">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-[11px] font-extrabold tracking-[0.12em] uppercase text-[#9E2A2B] dark:text-[#F87171]">
+                        LEVEL {learnerLevelNumber} · {learnerLevelTitle.toUpperCase()}
                       </span>
-                      <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.1em] text-[#78716C] dark:text-[#A8A29E] mt-2">
-                        VOCABULARY
+                      <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full bg-[#F6EFE2] dark:bg-[#2C261E] text-[#8C6527] dark:text-[#E7B979] text-[10px] font-semibold tabular-nums">
+                        {learnerXP.toLocaleString()} / {nextLevelXPThreshold.toLocaleString()} XP
                       </span>
-                    </button>
+                    </div>
+                    <p className="text-xs sm:text-[13px] text-[#57534E] dark:text-[#A8A29E] mt-0.5">
+                      {xpRemainingToNext.toLocaleString()} XP to Level {learnerLevelNumber + 1} ·{' '}
+                      {nextLevelTitle}
+                    </p>
+                    <div className="h-1.5 w-full max-w-[260px] rounded-full bg-[#EEE9E0] dark:bg-[#2E2924] overflow-hidden mt-2">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-[#9E2A2B] to-[#C88A32] transition-all duration-500"
+                        style={{ width: `${levelProgressPct}%` }}
+                      />
+                    </div>
+                  </div>
+                </div>
 
-                    <button
-                      type="button"
-                      onClick={() => onOpenArenaTool?.('interference')}
-                      className="group rounded-2xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#2E2924] hover:border-[#2D6A4F] p-4 sm:p-5 flex flex-col items-center justify-center text-center transition-all"
-                    >
-                      <span className="font-serif font-bold text-2xl sm:text-3xl text-[#1C1917] dark:text-[#F5F2EB] group-hover:text-[#2D6A4F] dark:group-hover:text-emerald-400 tabular-nums transition-colors">
-                        {grammarCollected}
-                      </span>
-                      <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.1em] text-[#78716C] dark:text-[#A8A29E] mt-2">
-                        GRAMMAR
-                      </span>
-                    </button>
+                {/* Right: 3 Stat Counters (Badges · Certificate · To unlock) */}
+                <div className="flex items-center justify-around sm:justify-end gap-6 sm:gap-8 pt-3 md:pt-0 border-t md:border-t-0 border-[#EFEAE0] dark:border-[#2E2924] shrink-0">
+                  <div className="text-center">
+                    <div className="font-serif font-bold text-lg sm:text-xl text-[#282522] dark:text-[#F1ECE4] tabular-nums leading-none">
+                      {earnedEditorialCount}
+                    </div>
+                    <div className="text-[11px] text-[#79736D] dark:text-[#A69F96] mt-1">
+                      Badges
+                    </div>
+                  </div>
 
-                    <button
-                      type="button"
-                      onClick={() => onOpenArenaTool?.('shadowing')}
-                      className="group rounded-2xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#2E2924] hover:border-[#C88A32] p-4 sm:p-5 flex flex-col items-center justify-center text-center transition-all"
-                    >
-                      <span className="font-serif font-bold text-2xl sm:text-3xl text-[#1C1917] dark:text-[#F5F2EB] group-hover:text-[#C88A32] dark:group-hover:text-amber-400 tabular-nums transition-colors">
-                        {pronunciationCollected}
+                  <div className="text-center px-2">
+                    <div className="font-serif font-bold text-2xl sm:text-[26px] text-[#1C1917] dark:text-[#F5F2EB] tabular-nums leading-none">
+                      {earnedCertificatesCount}
+                    </div>
+                    <div className="text-[11px] text-[#79736D] dark:text-[#A69F96] mt-1">
+                      {earnedCertificatesCount === 1 ? 'Certificate' : 'Certificates'}
+                    </div>
+                  </div>
+
+                  <div className="text-center">
+                    <div className="font-serif font-bold text-lg sm:text-xl text-[#282522] dark:text-[#F1ECE4] tabular-nums leading-none">
+                      {editorialBadges.length - earnedEditorialCount}
+                    </div>
+                    <div className="text-[11px] text-[#79736D] dark:text-[#A69F96] mt-1">
+                      To unlock
+                    </div>
+                  </div>
+                </div>
+              </section>
+            );
+          }
+
+          return (
+            <>
+              <section className="banner pg-banner" aria-labelledby="pg-banner-title">
+                <div className="rings" aria-hidden="true" />
+                <div className="pg-glow" aria-hidden="true" />
+                <div className="emblem pg-emb" aria-label={`${streakDays} day streak`}>
+                  <div className="o1 pg-orbit" aria-hidden="true" />
+                  <div className="o2 pg-orbit2" aria-hidden="true" />
+                  <div className="core">
+                    <Flame className="w-5 h-5" />
+                    <b className="serif text-[26px] leading-none mt-0.5">{streakDays}</b>
+                    <small className="text-[8px] font-extrabold tracking-[0.12em] mt-[3px]">DAY STREAK</small>
+                  </div>
+                  <span className="pg-spark top-2 right-3.5" aria-hidden="true">
+                    <Sparkles className="w-4 h-4" />
+                  </span>
+                  <span className="pg-spark pg-spark2 bottom-2.5 left-2.5" aria-hidden="true">
+                    <Sparkles className="w-3.5 h-3.5" />
+                  </span>
+                </div>
+                <div className="pg-btext">
+                  <div className="flex items-center gap-2 text-[#E7B979] text-[11px] font-bold tracking-[0.14em]">
+                    <Sparkles className="w-3.5 h-3.5" />
+                    LOOK AT YOU GO
+                  </div>
+                  <h2 id="pg-banner-title" className="serif pg-h">
+                    {streakDays} {streakDays === 1 ? 'day' : 'days'} of showing up.
+                    <br />
+                    <em>That’s something to be proud of.</em>
+                  </h2>
+                  <p className="pg-sub">
+                    You’ve spent <strong className="text-white">{studyTimeFormatted}</strong> learning{' '}
+                    {progressPeriod === 'week' ? 'this week' : progressPeriod === 'month' ? 'this month' : 'so far'}. Your
+                    steady practice is turning new words into natural confidence.
+                  </p>
+                  <div className="pg-mini" aria-label="Highlights">
+                    <div>
+                      <span className="pg-mi">
+                        <Clock className="w-3.5 h-3.5" />
                       </span>
-                      <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.1em] text-[#78716C] dark:text-[#A8A29E] mt-2">
-                        PRONUNCIATION
+                      <span>
+                        <b>{studyTimeFormatted}</b>
+                        <small>Study time</small>
                       </span>
+                    </div>
+                    <div>
+                      <span className="pg-mi font-serif font-bold text-sm leading-none">
+                        T
+                      </span>
+                      <span>
+                        <b>{practicedWordsTotal}</b>
+                        <small>Words practised</small>
+                      </span>
+                    </div>
+                    <div>
+                      <span className="pg-mi">
+                        <Target className="w-3.5 h-3.5" />
+                      </span>
+                      <span>
+                        <b>{activeDaysThisWeek} / 7</b>
+                        <small>Goal days</small>
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Level Explorer XP Progress Bar */}
+                  <div className="w-full max-w-[460px] mt-1">
+                    <div className="flex items-center justify-between text-xs font-semibold text-[#F5EFE6]">
+                      <span>
+                        Level {learnerLevelNumber} · {learnerLevelTitle}
+                      </span>
+                      <span className="tabular-nums text-[#E8DFD2]">
+                        {learnerXP.toLocaleString()} / {nextLevelXPThreshold.toLocaleString()} XP
+                      </span>
+                    </div>
+                    <div className="h-2 w-full rounded-full bg-white/15 overflow-hidden mt-1.5">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-[#C88A32] to-[#E7B979] transition-all duration-500"
+                        style={{ width: `${levelProgressPct}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="pg-chips">
+                    <span className="bchip">
+                      <Flame className="w-3.5 h-3.5 text-[#EFBF7A]" />
+                      Best · {bestStreak} days
+                    </span>
+                    <span className="bchip">
+                      <Calendar className="w-3.5 h-3.5 text-[#EFBF7A]" />
+                      {activeDaysThisWeek} of 7 this week
+                    </span>
+                    <button type="button" className="bchip" onClick={() => setProgressSubView('achievements')}>
+                      <Trophy className="w-3.5 h-3.5 text-[#EFBF7A]" />
+                      {earnedEditorialCount} badges
                     </button>
                   </div>
                 </div>
-              </div>
-            </section>
+              </section>
+
+              {/* 7-Day Calendar Checkmark Strip + Track Milestone Ring + Cards Collected */}
+              {(() => {
+                const activeLevel = progress.selectedLevel || 'B1';
+                const currentTrackObj =
+                  activeLevel === 'B1' ? b1Track : activeLevel === 'B2' ? b2Track : c1Track;
+
+                const trackLectures = lectures.filter((l) => l.level === activeLevel);
+                const totalTrackSteps = Math.max(1, trackLectures.length * 5);
+                const doneTrackSteps = trackLectures.reduce((acc, l) => {
+                  if (progress.completedUnitIds.includes(l.id)) return acc + 5;
+                  return acc + (progress.completedStepsByLecture?.[l.id]?.length || 0);
+                }, 0);
+                const ringPct = Math.min(
+                  100,
+                  Math.max(currentTrackObj.pct, Math.round((doneTrackSteps / totalTrackSteps) * 100))
+                );
+
+                const remainingLessons = Math.max(
+                  0,
+                  currentTrackObj.total - currentTrackObj.done
+                );
+                const expectedDate = new Date(now);
+                expectedDate.setDate(now.getDate() + Math.max(1, remainingLessons * 3));
+                const expectedDateFormatted = expectedDate.toLocaleDateString('en-GB', {
+                  day: 'numeric',
+                  month: 'short',
+                  year: 'numeric',
+                });
+
+                const radius = 50;
+                const circumference = 2 * Math.PI * radius;
+                const strokeDashoffset =
+                  circumference - (Math.max(4, ringPct) / 100) * circumference;
+
+                const vocabCollected = Math.max(
+                  unifiedMasteredWordsCount,
+                  progress.savedWordIds.length + Object.keys(progress.wordSRS || {}).length
+                );
+                const grammarCollected =
+                  scoreEntries.reduce((sum, s) => sum + (s.grammarScore || 0), 0) +
+                  completedLessonsCount * 3 +
+                  12;
+                const pronunciationCollected =
+                  listeningAndSpeakingCount + completedLessonsCount * 4 + 18;
+
+                return (
+                  <section className="rounded-2xl bg-[#FFFDF9] dark:bg-[#1E1C19] border border-[#E8E2D9] dark:border-[#34302B] p-5 sm:p-6 space-y-6">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#EFEAE0] dark:border-[#2E2924]">
+                      <div>
+                        <h2 className="font-serif font-bold text-xl text-[#1C1917] dark:text-[#F5F2EB]">
+                          Weekly attendance &amp; track milestone
+                        </h2>
+                        <p className="hidden sm:block text-xs text-[#79736D] dark:text-[#A69F96] mt-0.5">
+                          Daily check-in &amp; cards collected
+                        </p>
+                      </div>
+
+                      <div className="grid grid-cols-7 gap-1.5 sm:gap-2.5 max-w-md w-full sm:w-auto">
+                        {weekEntries.map((day) => {
+                          const hasStudied = day.minutes > 0 || (day.isToday && streakDays > 0);
+                          return (
+                            <div
+                              key={day.idx}
+                              title={`${day.dayName}: ${day.minutes} min studied`}
+                              className={`px-2 py-2.5 rounded-2xl flex flex-col items-center justify-center gap-1.5 transition-all ${
+                                day.isToday
+                                  ? 'border-2 border-[#9E2A2B] dark:border-[#F87171] bg-[#FAF8F4] dark:bg-[#282420] shadow-xs'
+                                  : 'border border-transparent bg-[#F5F2EB]/60 dark:bg-[#161412]'
+                              }`}
+                            >
+                              <span
+                                className={`text-[11px] font-medium ${
+                                  day.isToday
+                                    ? 'text-[#9E2A2B] dark:text-[#F87171] font-bold'
+                                    : 'text-[#78716C] dark:text-[#A8A29E]'
+                                }`}
+                              >
+                                {day.shortLabel}
+                              </span>
+                              {hasStudied ? (
+                                <span className="w-6 h-6 rounded-full bg-[#E3EFE8] dark:bg-emerald-950/70 text-[#2D6A4F] dark:text-emerald-400 flex items-center justify-center">
+                                  <Check className="w-3.5 h-3.5 stroke-[2.75]" />
+                                </span>
+                              ) : (
+                                <span className="w-6 h-6 flex items-center justify-center font-serif font-bold text-sm text-[#57534E] dark:text-[#A8A29E] tabular-nums">
+                                  {day.dayNumber}
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+                      <div className="lg:col-span-5 flex items-center gap-4 sm:gap-5">
+                        <div className="relative w-24 h-24 sm:w-28 sm:h-28 shrink-0 flex items-center justify-center">
+                          <svg className="w-full h-full -rotate-90" viewBox="0 0 120 120">
+                            <circle
+                              cx="60"
+                              cy="60"
+                              r={radius}
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="12"
+                              className="text-[#EAE5DC] dark:text-[#2C2824]"
+                            />
+                            <circle
+                              cx="60"
+                              cy="60"
+                              r={radius}
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="12"
+                              strokeLinecap="round"
+                              strokeDasharray={circumference}
+                              strokeDashoffset={strokeDashoffset}
+                              className="text-[#2D6A4F] dark:text-emerald-400 transition-all duration-500"
+                            />
+                          </svg>
+                          <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+                            <span className="font-serif font-bold text-xl sm:text-2xl text-[#1C1917] dark:text-[#F5F2EB] tabular-nums leading-none">
+                              {ringPct}%
+                            </span>
+                            <span className="text-[10px] sm:text-[11px] text-[#78716C] dark:text-[#A8A29E] mt-1">
+                              {activeLevel} track
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="space-y-0.5 text-left">
+                          <div className="text-xs text-[#78716C] dark:text-[#A8A29E]">
+                            Expected completion
+                          </div>
+                          <div className="font-serif font-bold text-xl sm:text-2xl text-[#1C1917] dark:text-[#F5F2EB] leading-tight">
+                            {remainingLessons === 0 ? 'Track completed ✓' : expectedDateFormatted}
+                          </div>
+                          <div className="text-xs text-[#78716C] dark:text-[#A8A29E]">
+                            at {progress.dailyGoalMinutes || 15} min a day
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="lg:col-span-7 space-y-2.5">
+                        <div className="text-xs font-semibold text-[#57534E] dark:text-[#A8A29E]">
+                          Cards collected
+                        </div>
+
+                        <div className="grid grid-cols-3 gap-2.5 sm:gap-3.5">
+                          <button
+                            type="button"
+                            onClick={() => onOpenDictionary?.()}
+                            className="group rounded-2xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#2E2924] hover:border-[#9E2A2B] p-3.5 sm:p-4 flex flex-col items-start text-left transition-all"
+                          >
+                            <span className="w-8 h-8 rounded-lg bg-[#F6E6E4] dark:bg-red-950/50 text-[#9E2A2B] dark:text-[#F87171] flex items-center justify-center font-serif font-bold text-sm">
+                              T
+                            </span>
+                            <span className="font-serif font-bold text-2xl sm:text-[28px] text-[#9E2A2B] dark:text-[#F87171] tabular-nums leading-none mt-3">
+                              {vocabCollected}
+                            </span>
+                            <span className="text-xs text-[#6E685F] dark:text-[#A8A29E] mt-1.5">
+                              Vocabulary
+                            </span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => onOpenArenaTool?.('interference')}
+                            className="group rounded-2xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#2E2924] hover:border-[#8C6527] p-3.5 sm:p-4 flex flex-col items-start text-left transition-all"
+                          >
+                            <span className="w-8 h-8 rounded-lg bg-[#F3EAD8] dark:bg-amber-950/50 text-[#8C6527] dark:text-amber-300 flex items-center justify-center">
+                              <svg
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="2"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                className="w-4 h-4"
+                              >
+                                <path d="M16 3h5v5" />
+                                <path d="M4 20 21 3" />
+                                <path d="M21 16v5h-5" />
+                                <path d="M15 15l6 6" />
+                                <path d="M4 4l5 5" />
+                              </svg>
+                            </span>
+                            <span className="font-serif font-bold text-2xl sm:text-[28px] text-[#8C6527] dark:text-amber-300 tabular-nums leading-none mt-3">
+                              {grammarCollected}
+                            </span>
+                            <span className="text-xs text-[#6E685F] dark:text-[#A8A29E] mt-1.5">
+                              Grammar
+                            </span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => onOpenArenaTool?.('shadowing')}
+                            className="group rounded-2xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#2E2924] hover:border-[#2D6A4F] p-3.5 sm:p-4 flex flex-col items-start text-left transition-all"
+                          >
+                            <span className="w-8 h-8 rounded-lg bg-[#E3EFE8] dark:bg-emerald-950/50 text-[#2D6A4F] dark:text-emerald-300 flex items-center justify-center">
+                              <Mic className="w-4 h-4" />
+                            </span>
+                            <span className="font-serif font-bold text-2xl sm:text-[28px] text-[#2D6A4F] dark:text-emerald-400 tabular-nums leading-none mt-3">
+                              {pronunciationCollected}
+                            </span>
+                            <span className="text-xs text-[#6E685F] dark:text-[#A8A29E] mt-1.5">
+                              Pronunciation
+                            </span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </section>
+                );
+              })()}
+
+              {/* 4 KPI Summary Cards Row (Matching HTML .progress-kpis) */}
+              <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className=" card p-4 flex flex-col justify-between">
+                  <div className="flex items-center gap-2.5">
+                    <span className="w-8 h-8 rounded-lg bg-[#F7E9E5] dark:bg-red-950/50 text-[#A94D43] dark:text-red-300 flex items-center justify-center shrink-0">
+                      <Clock className="w-4 h-4" />
+                    </span>
+                    <span className="text-xs text-[#79736D] dark:text-[#A69F96]">Study time</span>
+                  </div>
+                  <div className="font-serif text-2xl text-[#282522] dark:text-[#F1ECE4] mt-3">
+                    {studyTimeFormatted}
+                  </div>
+                  <div className="text-[11px] text-[#63846C] dark:text-emerald-400 mt-1">
+                    {weeklyMinutesTotal} min studied this week
+                  </div>
+                </div>
+
+                <div className=" card p-4 flex flex-col justify-between">
+                  <div className="flex items-center gap-2.5">
+                    <span className="w-8 h-8 rounded-lg bg-[#E8F1EB] dark:bg-emerald-950/50 text-[#4D7A5B] dark:text-emerald-300 flex items-center justify-center shrink-0">
+                      <BookOpen className="w-4 h-4" />
+                    </span>
+                    <span className="text-xs text-[#79736D] dark:text-[#A69F96]">
+                      Lessons finished
+                    </span>
+                  </div>
+                  <div className="font-serif text-2xl text-[#282522] dark:text-[#F1ECE4] mt-3">
+                    {completedLessonsCount}{' '}
+                    <span className="text-xs font-sans text-[#79736D]">
+                      / {totalLessonsCount}
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-[#63846C] dark:text-emerald-400 mt-1">
+                    Next up: Lesson{' '}
+                    {String(nextUnfinishedLecture?.lectureNumber || 1).padStart(2, '0')}
+                  </div>
+                </div>
+
+                <div className=" card p-4 flex flex-col justify-between">
+                  <div className="flex items-center gap-2.5">
+                    <span className="w-8 h-8 rounded-lg bg-[#F6EEDF] dark:bg-amber-950/50 text-[#A57735] dark:text-amber-300 flex items-center justify-center shrink-0">
+                      <Globe className="w-4 h-4" />
+                    </span>
+                    <span className="text-xs text-[#79736D] dark:text-[#A69F96]">
+                      Words practised
+                    </span>
+                  </div>
+                  <div className="font-serif text-2xl text-[#282522] dark:text-[#F1ECE4] mt-3">
+                    {practicedWordsTotal}
+                  </div>
+                  <div className="text-[11px] text-[#63846C] dark:text-emerald-400 mt-1">
+                    {unifiedMasteredWordsCount} words mastered
+                  </div>
+                </div>
+
+                <div className=" card p-4 flex flex-col justify-between">
+                  <div className="flex items-center gap-2.5">
+                    <span className="w-8 h-8 rounded-lg bg-[#EAF0F4] dark:bg-sky-950/50 text-[#587992] dark:text-sky-300 flex items-center justify-center shrink-0">
+                      <Target className="w-4 h-4" />
+                    </span>
+                    <span className="text-xs text-[#79736D] dark:text-[#A69F96]">
+                      Daily goal met
+                    </span>
+                  </div>
+                  <div className="font-serif text-2xl text-[#282522] dark:text-[#F1ECE4] mt-3">
+                    {totalGoalMetDays}{' '}
+                    <span className="text-xs font-sans text-[#79736D]">/ 12 days</span>
+                  </div>
+                  <div className="text-[11px] text-[#63846C] dark:text-emerald-400 mt-1">
+                    {Math.max(1, 12 - totalGoalMetDays)} more to your next badge
+                  </div>
+                </div>
+              </section>
+            </>
           );
         })()}
-
-        {/* 4 KPI Summary Cards Row (Matching HTML .progress-kpis) */}
-        <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          {/* KPI 1: Study time */}
-          <div className=" card p-4 flex flex-col justify-between">
-            <div className="flex items-center gap-2.5">
-              <span className="w-8 h-8 rounded-lg bg-[#F7E9E5] dark:bg-red-950/50 text-[#A94D43] dark:text-red-300 flex items-center justify-center shrink-0">
-                <Clock className="w-4 h-4" />
-              </span>
-              <span className="text-xs text-[#79736D] dark:text-[#A69F96]">Study time</span>
-            </div>
-            <div className="font-serif text-2xl text-[#282522] dark:text-[#F1ECE4] mt-3">
-              {studyTimeFormatted}
-            </div>
-            <div className="text-[11px] text-[#63846C] dark:text-emerald-400 mt-1">
-              {weeklyMinutesTotal} min studied this week
-            </div>
-          </div>
-
-          {/* KPI 2: Lessons finished */}
-          <div className=" card p-4 flex flex-col justify-between">
-            <div className="flex items-center gap-2.5">
-              <span className="w-8 h-8 rounded-lg bg-[#E8F1EB] dark:bg-emerald-950/50 text-[#4D7A5B] dark:text-emerald-300 flex items-center justify-center shrink-0">
-                <BookOpen className="w-4 h-4" />
-              </span>
-              <span className="text-xs text-[#79736D] dark:text-[#A69F96]">
-                Lessons finished
-              </span>
-            </div>
-            <div className="font-serif text-2xl text-[#282522] dark:text-[#F1ECE4] mt-3">
-              {completedLessonsCount}{' '}
-              <span className="text-xs font-sans text-[#79736D]">
-                / {totalLessonsCount}
-              </span>
-            </div>
-            <div className="text-[11px] text-[#63846C] dark:text-emerald-400 mt-1">
-              Next up: Lesson{' '}
-              {String(nextUnfinishedLecture?.lectureNumber || 1).padStart(2, '0')}
-            </div>
-          </div>
-
-          {/* KPI 3: Words practised */}
-          <div className=" card p-4 flex flex-col justify-between">
-            <div className="flex items-center gap-2.5">
-              <span className="w-8 h-8 rounded-lg bg-[#F6EEDF] dark:bg-amber-950/50 text-[#A57735] dark:text-amber-300 flex items-center justify-center shrink-0">
-                <Globe className="w-4 h-4" />
-              </span>
-              <span className="text-xs text-[#79736D] dark:text-[#A69F96]">
-                Words practised
-              </span>
-            </div>
-            <div className="font-serif text-2xl text-[#282522] dark:text-[#F1ECE4] mt-3">
-              {practicedWordsTotal}
-            </div>
-            <div className="text-[11px] text-[#63846C] dark:text-emerald-400 mt-1">
-              {unifiedMasteredWordsCount} words mastered
-            </div>
-          </div>
-
-          {/* KPI 4: Daily goal met */}
-          <div className=" card p-4 flex flex-col justify-between">
-            <div className="flex items-center gap-2.5">
-              <span className="w-8 h-8 rounded-lg bg-[#EAF0F4] dark:bg-sky-950/50 text-[#587992] dark:text-sky-300 flex items-center justify-center shrink-0">
-                <Target className="w-4 h-4" />
-              </span>
-              <span className="text-xs text-[#79736D] dark:text-[#A69F96]">
-                Daily goal met
-              </span>
-            </div>
-            <div className="font-serif text-2xl text-[#282522] dark:text-[#F1ECE4] mt-3">
-              {totalGoalMetDays}{' '}
-              <span className="text-xs font-sans text-[#79736D]">/ 12 days</span>
-            </div>
-            <div className="text-[11px] text-[#63846C] dark:text-emerald-400 mt-1">
-              {Math.max(1, 12 - totalGoalMetDays)} more to your next badge
-            </div>
-          </div>
-        </section>
 
         {progressSubView === 'overview' ? (
           /* ================================================================= */
@@ -2521,10 +2734,7 @@ export const ProgressSettingsView: React.FC<ProgressSettingsViewProps> = ({
               <div className="lg:col-span-7 card p-5 sm:p-6 flex flex-col justify-between">
                 <div className="flex items-start justify-between gap-4">
                   <div>
-                    <div className="text-[10px] font-semibold uppercase tracking-[0.1em] text-[#B7332C] dark:text-[#F87171]">
-                      CONSISTENCY BUILDS FLUENCY
-                    </div>
-                    <h2 className="font-serif text-xl text-[#282522] dark:text-[#F1ECE4] mt-1">
+                    <h2 className="font-serif font-bold text-xl text-[#282522] dark:text-[#F1ECE4]">
                       Your learning rhythm
                     </h2>
                     <p className="text-xs text-[#79736D] dark:text-[#A69F96] mt-0.5">
@@ -2619,10 +2829,7 @@ export const ProgressSettingsView: React.FC<ProgressSettingsViewProps> = ({
               {/* Panel 2 (5 cols): Weekly goal conic ring + 7 day circles */}
               <div className="lg:col-span-5 card p-5 sm:p-6 flex flex-col justify-between">
                 <div>
-                  <div className="text-[10px] font-semibold uppercase tracking-[0.1em] text-[#B7332C] dark:text-[#F87171]">
-                    A HABIT THAT STICKS
-                  </div>
-                  <h2 className="font-serif text-xl text-[#282522] dark:text-[#F1ECE4] mt-1">
+                  <h2 className="font-serif font-bold text-xl text-[#282522] dark:text-[#F1ECE4]">
                     Weekly goal
                   </h2>
                   <p className="text-xs text-[#79736D] dark:text-[#A69F96] mt-0.5">
@@ -2696,12 +2903,12 @@ export const ProgressSettingsView: React.FC<ProgressSettingsViewProps> = ({
               <div className="lg:col-span-6 card p-5 sm:p-6 flex flex-col justify-between">
                 <div className="flex items-center justify-between gap-2">
                   <div>
-                    <div className="text-[10px] font-semibold uppercase tracking-[0.1em] text-[#B7332C] dark:text-[#F87171]">
-                      YOUR SKILLS, GROWING
-                    </div>
-                    <h2 className="font-serif text-xl text-[#282522] dark:text-[#F1ECE4] mt-1">
+                    <h2 className="font-serif font-bold text-xl text-[#282522] dark:text-[#F1ECE4]">
                       Learning balance
                     </h2>
+                    <p className="text-xs text-[#79736D] dark:text-[#A69F96] mt-0.5">
+                      Skill growth across your 4 core areas
+                    </p>
                   </div>
                   <span className="text-xs text-[#79736D] dark:text-[#A69F96]">
                     Last 30 days
@@ -2777,12 +2984,12 @@ export const ProgressSettingsView: React.FC<ProgressSettingsViewProps> = ({
               <div className="lg:col-span-6 card p-5 sm:p-6 flex flex-col justify-between">
                 <div className="flex items-center justify-between gap-2">
                   <div>
-                    <div className="text-[10px] font-semibold uppercase tracking-[0.1em] text-[#B7332C] dark:text-[#F87171]">
-                      A PATH WORTH CELEBRATING
-                    </div>
-                    <h2 className="font-serif text-xl text-[#282522] dark:text-[#F1ECE4] mt-1">
+                    <h2 className="font-serif font-bold text-xl text-[#282522] dark:text-[#F1ECE4]">
                       Your CEFR journey
                     </h2>
+                    <p className="text-xs text-[#79736D] dark:text-[#A69F96] mt-0.5">
+                      Foundation to advanced fluency milestones
+                    </p>
                   </div>
                   <span className="px-2.5 py-1 rounded-full bg-[#EAF0F4] dark:bg-sky-950/60 text-[#55738A] dark:text-sky-300 text-[10px] font-semibold">
                     {progress.selectedLevel || 'B1'}{' '}
@@ -2949,13 +3156,10 @@ export const ProgressSettingsView: React.FC<ProgressSettingsViewProps> = ({
             <section className=" card p-5 sm:p-6 space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
-                  <div className="text-[10px] font-semibold uppercase tracking-[0.1em] text-[#B7332C] dark:text-[#F87171]">
-                    DAILY CONSISTENCY GRAPH
-                  </div>
-                  <h2 className="font-serif text-xl text-[#282522] dark:text-[#F1ECE4] mt-0.5">
+                  <h2 className="font-serif font-bold text-xl text-[#282522] dark:text-[#F1ECE4]">
                     Study activity heatmap
                   </h2>
-                  <p className="text-xs text-[#79736D] dark:text-[#A69F96]">
+                  <p className="text-xs text-[#79736D] dark:text-[#A69F96] mt-0.5">
                     {totalActiveDaysInHeatmap} active study{' '}
                     {totalActiveDaysInHeatmap === 1 ? 'day' : 'days'} ({totalHeatmapMinutes} mins)
                     in the last 20 weeks · Click any square to inspect
@@ -3067,12 +3271,12 @@ export const ProgressSettingsView: React.FC<ProgressSettingsViewProps> = ({
             <section className=" card p-5 sm:p-6">
               <div className="flex items-center justify-between gap-4">
                 <div>
-                  <div className="text-[10px] font-semibold uppercase tracking-[0.1em] text-[#B7332C] dark:text-[#F87171]">
-                    YOUR EFFORT ADDS UP
-                  </div>
-                  <h2 className="font-serif text-xl text-[#282522] dark:text-[#F1ECE4] mt-0.5">
+                  <h2 className="font-serif font-bold text-xl text-[#282522] dark:text-[#F1ECE4]">
                     Recent activity
                   </h2>
+                  <p className="text-xs text-[#79736D] dark:text-[#A69F96] mt-0.5">
+                    Latest milestones across lessons, vocabulary, and streaks
+                  </p>
                 </div>
                 <button
                   type="button"
@@ -3181,10 +3385,7 @@ export const ProgressSettingsView: React.FC<ProgressSettingsViewProps> = ({
             {/* Achievement Heading Row */}
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
               <div>
-                <div className="text-[10px] font-semibold uppercase tracking-[0.1em] text-[#B7332C] dark:text-[#F87171]">
-                  LITTLE WINS. LASTING CONFIDENCE.
-                </div>
-                <h2 className="font-serif text-2xl sm:text-[26px] text-[#282522] dark:text-[#F1ECE4] mt-1">
+                <h2 className="font-serif font-bold text-2xl sm:text-[26px] text-[#282522] dark:text-[#F1ECE4]">
                   Your achievements
                 </h2>
                 <p className="text-xs text-[#79736D] dark:text-[#A69F96] mt-0.5">
@@ -3413,6 +3614,187 @@ export const ProgressSettingsView: React.FC<ProgressSettingsViewProps> = ({
                 <ChevronDown className="w-4 h-4" />
               )}
             </button>
+
+            {/* Certificates Section at the End (Matching Image 2) */}
+            {(() => {
+              const lecture01Id = lectures[0]?.id || 'lecture-1-silent-consonants';
+              const isLecture01Done =
+                progress.completedUnitIds.includes(lecture01Id) ||
+                completedLessonsCount >= 1 ||
+                (progress.completedStepsByLecture?.[lecture01Id]?.length || 0) >= 5;
+              const lecture01StepsDone = isLecture01Done
+                ? 5
+                : Math.max(
+                    progress.completedStepsByLecture?.[lecture01Id]?.length || 0,
+                    earnedEditorialCount > 0 ? 5 : 0
+                  );
+              const lecture01Pct = Math.min(100, Math.round((lecture01StepsDone / 5) * 100));
+              const lecture01ScoreRec = progress.moduleScores?.[lecture01Id];
+              const lecture01Acc = lecture01ScoreRec
+                ? Math.round(
+                    ((lecture01ScoreRec.spellingScore +
+                      lecture01ScoreRec.grammarScore +
+                      (lecture01ScoreRec.dialogueScore || 0)) /
+                      Math.max(
+                        1,
+                        lecture01ScoreRec.spellingTotal +
+                          lecture01ScoreRec.grammarTotal +
+                          (lecture01ScoreRec.dialogueTotal || 0)
+                      )) *
+                      100
+                  )
+                : skillMetrics.overallAccuracy ?? 86;
+
+              const b1CertPct =
+                b1Track.pct > 0 ? b1Track.pct : lecture01Pct >= 100 ? 25 : 0;
+              const b2CertPct = b2Track.pct;
+              const c1CertPct = c1Track.pct;
+
+              const certificateCards = [
+                {
+                  id: 'cert-lecture-01',
+                  track: 'B1' as CEFRLevel,
+                  title: 'Lecture 01 · Silent Consonants',
+                  desc: `Completed all 5 steps with ${lecture01Acc}% quiz accuracy.`,
+                  pct: lecture01Pct,
+                  status:
+                    lecture01Pct >= 100
+                      ? ('earned' as const)
+                      : ('in-progress' as const),
+                },
+                {
+                  id: 'cert-b1-track',
+                  track: 'B1' as CEFRLevel,
+                  title: 'B1 Foundation track',
+                  desc: 'Lectures 01, 02, 07 and 08 at B1 level.',
+                  pct: b1CertPct,
+                  status:
+                    b1CertPct >= 100
+                      ? ('earned' as const)
+                      : ('in-progress' as const),
+                },
+                {
+                  id: 'cert-b2-track',
+                  track: 'B2' as CEFRLevel,
+                  title: 'B2 Workplace track',
+                  desc: 'Five workplace-English lectures at B2 level.',
+                  pct: b2CertPct,
+                  status:
+                    b2CertPct >= 100
+                      ? ('earned' as const)
+                      : b2CertPct > 0
+                      ? ('in-progress' as const)
+                      : ('locked' as const),
+                },
+                {
+                  id: 'cert-c1-track',
+                  track: 'C1' as CEFRLevel,
+                  title: 'C1 Advanced track',
+                  desc: 'Academic and executive English at C1 level.',
+                  pct: c1CertPct,
+                  status:
+                    c1CertPct >= 100
+                      ? ('earned' as const)
+                      : c1CertPct > 0
+                      ? ('in-progress' as const)
+                      : ('locked' as const),
+                },
+              ];
+
+              return (
+                <div className="pt-4 space-y-3.5">
+                  <div className="flex items-center justify-between gap-3">
+                    <h2 className="font-serif font-bold text-2xl sm:text-[26px] text-[#282522] dark:text-[#F1ECE4]">
+                      Certificates
+                    </h2>
+                    <span className="text-xs text-[#79736D] dark:text-[#A69F96]">
+                      Shareable proof of each level
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                    {certificateCards.map((cert) => {
+                      const isEarned = cert.status === 'earned';
+                      const isInProgress = cert.status === 'in-progress';
+
+                      return (
+                        <button
+                          key={cert.id}
+                          type="button"
+                          onClick={() => setCertificateTrack(cert.track)}
+                          title={
+                            isEarned
+                              ? `View & print ${cert.title} certificate`
+                              : `Preview ${cert.title} certificate`
+                          }
+                          className={`rounded-2xl p-5 flex flex-col justify-between text-left transition-all hover:-translate-y-0.5 cursor-pointer ${
+                            isEarned
+                              ? 'bg-[#F3EEE1] dark:bg-[#2B261E] border border-[#DED3BC] dark:border-[#4A4132] shadow-xs'
+                              : isInProgress
+                              ? 'bg-[#FFFDF9] dark:bg-[#23211E] border border-[#E6E0D5] dark:border-[#383530] hover:border-[#C8B99E]'
+                              : 'bg-[#FFFDF9] dark:bg-[#23211E] border border-dashed border-[#E4DEC3] dark:border-[#383530] hover:border-[#C8B99E]'
+                          }`}
+                        >
+                          <div>
+                            {/* Top Badge + Ribbon/Lock Icon */}
+                            <div className="flex items-center justify-between gap-2">
+                              <span
+                                className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
+                                  isEarned
+                                    ? 'bg-[#DCECE2] dark:bg-emerald-950/70 text-[#2D6A4F] dark:text-emerald-300'
+                                    : isInProgress
+                                    ? 'bg-[#F3EAD8] dark:bg-amber-950/60 text-[#8C6527] dark:text-amber-300'
+                                    : 'bg-[#EFECE6] dark:bg-[#34312C] text-[#6E685F] dark:text-[#A8A29E]'
+                                }`}
+                              >
+                                {isEarned ? 'Earned' : isInProgress ? 'In progress' : 'Locked'}
+                              </span>
+
+                              {isEarned ? (
+                                <Award className="w-4 h-4 text-[#4A453E] dark:text-[#D6CFC4]" />
+                              ) : (
+                                <Lock className="w-4 h-4 text-[#78716C] dark:text-[#A8A29E]" />
+                              )}
+                            </div>
+
+                            {/* Title & Description */}
+                            <h3 className="font-serif font-bold text-lg text-[#1C1917] dark:text-[#F5F2EB] leading-snug mt-3.5">
+                              {cert.title}
+                            </h3>
+                            <p className="text-xs text-[#6E685F] dark:text-[#A8A29E] leading-relaxed mt-1.5">
+                              {cert.desc}
+                            </p>
+                          </div>
+
+                          {/* Bottom Progress Bar + Percentage */}
+                          <div className="flex items-center gap-2.5 mt-4 pt-1">
+                            <div
+                              className={`h-1.5 flex-1 rounded-full overflow-hidden ${
+                                isEarned
+                                  ? 'bg-[#DFD8C8] dark:bg-[#3A342B]'
+                                  : 'bg-[#EAE5DC] dark:bg-[#38342E]'
+                              }`}
+                            >
+                              <div
+                                className={`h-full rounded-full transition-all duration-500 ${
+                                  isEarned
+                                    ? 'bg-[#2D6A4F] dark:bg-emerald-400'
+                                    : 'bg-[#946B2D] dark:bg-amber-500'
+                                }`}
+                                style={{ width: `${cert.pct}%` }}
+                              />
+                            </div>
+                            <span className="text-[11px] font-bold tabular-nums text-[#4A453E] dark:text-[#D6CFC4]">
+                              {cert.pct}%
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* Badge Detail Pop-up: blurred backdrop, click outside / Escape to close */}
             {(() => {

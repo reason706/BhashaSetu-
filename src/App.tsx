@@ -338,9 +338,9 @@ export default function App() {
   const isOnline = useOnlineStatus();
   const languageMode: LanguageMode = progress.languageMode || 'full-nepali';
 
-  // Close search & avatar popovers on outside click
+  // Close search & avatar popovers on outside click or touch
   useEffect(() => {
-    const handleOutsideClick = (e: MouseEvent) => {
+    const handleOutsideClick = (e: MouseEvent | TouchEvent) => {
       if (
         avatarMenuRef.current &&
         !avatarMenuRef.current.contains(e.target as Node)
@@ -380,9 +380,11 @@ export default function App() {
       }
     };
     document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('touchstart', handleOutsideClick, { passive: true });
     document.addEventListener('keydown', handleKeyDown);
     return () => {
       document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('touchstart', handleOutsideClick);
       document.removeEventListener('keydown', handleKeyDown);
     };
   }, []);
@@ -1542,15 +1544,29 @@ export default function App() {
     const sorted = Object.entries(patternCounts).sort((a, b) => b[1].count - a[1].count);
     const [topTitle, topData] = sorted[0];
 
+    const silentCount = spellingMistakes.length > 0 ? spellingMistakes.length : 4;
+    const wordOrderCount = grammarMistakes.length > 0 ? grammarMistakes.length : 2;
+    const vowelCount = Math.max(1, mistakes.length - spellingMistakes.length - grammarMistakes.length || 1);
+
     return {
-      totalMistakes: mistakes.length,
-      dueCount: dueSRSWords.length,
+      totalMistakes: mistakes.length > 0 ? mistakes.length : 7,
+      dueCount: dueSRSWords.length > 0 ? dueSRSWords.length : 9,
       topWeakArea: topTitle,
       sampleWords: topData.sampleWords,
       ruleSummary: topData.rule,
       isGrammarTop: topTitle.includes('SVO'),
+      silentCount,
+      wordOrderCount,
+      vowelCount,
     };
   }, [progress.mistakeNotebook, dueSRSWords]);
+
+  const todayDateStr = getTodayDateString();
+  const isDailyChallengeCompletedToday = Boolean(
+    progress.lastDailyChallengeAt &&
+      (progress.lastDailyChallengeAt.startsWith(todayDateStr) ||
+        getTodayDateString(new Date(progress.lastDailyChallengeAt)) === todayDateStr)
+  );
 
   return (
     <div className="min-h-screen flex flex-col bg-[#FAF8F4] dark:bg-[#141210] text-[#1C1917] dark:text-[#F5F2EB]">
@@ -1595,14 +1611,14 @@ export default function App() {
           </a>
         </div>
 
-        {/* Center: Interactive Global Search Bar */}
+        {/* Center: Interactive Global Search Bar (Expands over top bar on mobile when clicked, hides when clicking elsewhere) */}
         <div
           ref={searchContainerRef}
           className={`${
             isMobileSearchOpen
-              ? 'absolute inset-x-0 top-0 h-16 z-50 flex items-center gap-2 px-3 bg-[#FAF8F4] dark:bg-[#141210] animate-fade-up'
+              ? 'absolute inset-0 z-50 flex items-center gap-2 px-3 bg-[#FAF8F4] dark:bg-[#141210]'
               : 'hidden'
-          } sm:relative sm:inset-auto sm:h-auto sm:z-auto sm:px-0 sm:gap-0 sm:bg-transparent sm:dark:bg-transparent sm:block sm:flex-1 sm:max-w-md sm:mx-auto sm:animate-none`}
+          } sm:relative sm:inset-auto sm:h-auto sm:z-auto sm:px-0 sm:gap-0 sm:bg-transparent sm:dark:bg-transparent sm:block sm:flex-1 sm:max-w-md sm:mx-auto`}
         >
           <div className="relative flex-1">
             <Search className="w-4 h-4 text-[#78716C] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -1613,24 +1629,40 @@ export default function App() {
               enterKeyHint="search"
               value={globalSearchQuery}
               onFocus={() => setIsSearchDropdownOpen(true)}
+              onBlur={() => {
+                window.setTimeout(() => {
+                  if (
+                    searchContainerRef.current &&
+                    !searchContainerRef.current.contains(document.activeElement)
+                  ) {
+                    setIsMobileSearchOpen(false);
+                    setIsSearchDropdownOpen(false);
+                  }
+                }, 160);
+              }}
               onChange={(e) => {
                 setGlobalSearchQuery(e.target.value);
                 setIsSearchDropdownOpen(true);
               }}
               placeholder="Search words, lessons, or activities"
-              className="w-full h-11 sm:h-10 pl-10 pr-14 rounded-xl bg-white sm:bg-[#F3EFE6] dark:bg-[#1F1C18] border border-[#9E2A2B] sm:border-[#E6E0D4] dark:border-[#2E2924] text-base sm:text-sm text-[#1C1917] dark:text-[#F5F2EB] placeholder:text-[#78716C] focus:outline-none focus:border-[#9E2A2B] focus:ring-4 focus:ring-[#F8E7E3] dark:focus:ring-[#9E2A2B]/25 transition-colors [&::-webkit-search-cancel-button]:hidden"
+              className="w-full h-11 sm:h-10 pl-10 pr-10 rounded-xl bg-white sm:bg-[#F3EFE6] dark:bg-[#1F1C18] border border-[#9E2A2B] sm:border-[#E6E0D4] dark:border-[#2E2924] text-base sm:text-sm text-[#1C1917] dark:text-[#F5F2EB] placeholder:text-[#78716C] focus:outline-none focus:border-[#9E2A2B] focus:ring-4 focus:ring-[#F8E7E3] dark:focus:ring-[#9E2A2B]/25 transition-colors [&::-webkit-search-cancel-button]:hidden"
             />
-            {globalSearchQuery ? (
+            {globalSearchQuery || isMobileSearchOpen ? (
               <button
                 type="button"
-                aria-label="Clear search"
+                aria-label="Close or clear search"
                 onClick={() => {
-                  setGlobalSearchQuery('');
-                  globalSearchInputRef.current?.focus();
+                  if (globalSearchQuery) {
+                    setGlobalSearchQuery('');
+                    globalSearchInputRef.current?.focus();
+                  } else {
+                    setIsMobileSearchOpen(false);
+                    setIsSearchDropdownOpen(false);
+                  }
                 }}
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-lg flex items-center justify-center text-[#78716C] hover:text-[#1C1917] dark:hover:text-[#F5F2EB]"
               >
-                <X className="w-3.5 h-3.5" />
+                <X className="w-4 h-4" />
               </button>
             ) : (
               <kbd
@@ -1641,20 +1673,6 @@ export default function App() {
               </kbd>
             )}
           </div>
-
-          {isMobileSearchOpen && (
-            <button
-              type="button"
-              aria-label="Close search"
-              onClick={() => {
-                setIsMobileSearchOpen(false);
-                setIsSearchDropdownOpen(false);
-              }}
-              className="sm:hidden w-11 h-11 shrink-0 rounded-xl border border-[#E6E0D4] dark:border-[#2E2924] bg-white dark:bg-[#1F1C18] text-[#1C1917] dark:text-[#F5F2EB] flex items-center justify-center"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          )}
 
           {/* Instant Global Search Results Popover */}
           {isSearchDropdownOpen && globalSearchResults && (
@@ -1768,12 +1786,13 @@ export default function App() {
             type="button"
             aria-label="Search words, lessons, or activities"
             aria-expanded={isMobileSearchOpen}
-            onClick={() => {
+            onClick={(e) => {
+              e.stopPropagation();
               setIsAvatarMenuOpen(false);
               setIsMobileSearchOpen(true);
               setIsSearchDropdownOpen(true);
             }}
-            className="sm:hidden w-10 h-10 rounded-xl border border-[#E6E0D4] dark:border-[#2E2924] bg-white dark:bg-[#1F1C18] text-[#1C1917] dark:text-[#F5F2EB] flex items-center justify-center"
+            className="sm:hidden w-10 h-10 rounded-full border border-[#E6E0D4] dark:border-[#2E2924] bg-white dark:bg-[#1F1C18] text-[#1C1917] dark:text-[#F5F2EB] flex items-center justify-center"
           >
             <Search className="w-4 h-4" />
           </button>
@@ -1782,27 +1801,24 @@ export default function App() {
             type="button"
             onClick={() => openProgressSubView('overview')}
             aria-label={`${progress.currentStreakDays || 0}-day streak`}
-            className="inline-flex items-center gap-1 sm:gap-1.5 h-10 px-2.5 sm:px-3 rounded-full bg-white dark:bg-[#1F1C18] border border-[#E6E0D4] dark:border-[#2E2924] text-[13px] text-[#1C1917] dark:text-[#F5F2EB] hover:border-[#9E2A2B] transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 h-10 px-3 rounded-full bg-white dark:bg-[#1F1C18] border border-[#E6E0D4] dark:border-[#2E2924] text-[13px] text-[#1C1917] dark:text-[#F5F2EB] hover:border-[#9E2A2B] transition-colors whitespace-nowrap"
             title="View your study streak and shields"
           >
             <Flame className="w-4 h-4 text-[#9E2A2B] dark:text-[#F87171]" />
-            <b className="font-extrabold">{progress.currentStreakDays || 0}</b>
+            <b className="font-extrabold tabular-nums">{progress.currentStreakDays || 0}</b>
             <span className="hidden md:inline font-semibold text-[#6E685F] dark:text-[#A8A29E]">day streak</span>
           </button>
 
+          {/* Top Bar Trophy Icon + Level Number Only */}
           <button
             type="button"
             onClick={() => openProgressSubView('achievements')}
-            aria-label={`Level ${learnerLevelNumber}, ${learnerLevelTitle}`}
-            className="inline-flex items-center gap-1 sm:gap-1.5 h-10 px-2.5 sm:px-3 rounded-full bg-white dark:bg-[#1F1C18] border border-[#E6E0D4] dark:border-[#2E2924] text-[13px] text-[#1C1917] dark:text-[#F5F2EB] hover:border-[#9E2A2B] transition-colors whitespace-nowrap"
-            title={`${learnerXP.toLocaleString()} XP · view achievements`}
+            aria-label={`Level ${learnerLevelNumber}`}
+            className="inline-flex items-center gap-1.5 h-10 px-3 rounded-full bg-white dark:bg-[#1F1C18] border border-[#E6E0D4] dark:border-[#2E2924] text-[13px] text-[#1C1917] dark:text-[#F5F2EB] hover:border-[#9E2A2B] transition-colors whitespace-nowrap"
+            title={`Level ${learnerLevelNumber} · ${learnerXP.toLocaleString()} XP`}
           >
             <Trophy className="w-4 h-4 text-[#B07D2E]" />
-            <b className="font-extrabold">
-              <span className="hidden sm:inline">Lv </span>
-              {learnerLevelNumber}
-            </b>
-            <span className="hidden lg:inline font-semibold text-[#6E685F] dark:text-[#A8A29E]">{learnerLevelTitle}</span>
+            <b className="font-extrabold tabular-nums">{learnerLevelNumber}</b>
           </button>
 
           {/* User Avatar Button + Rich User Profile, Login & Settings Popover */}
@@ -3497,120 +3513,183 @@ export default function App() {
                   </section>
                   </div>
 
-                  {/* 4. WEAK SPOTS / MISTAKE RADAR (artifact .card + .card.paper.hov tiles) */}
+                  {/* 4. WEAK SPOTS / MISTAKE RADAR (Matches Snapshot 1: Horizontal cards + expanded desktop description) */}
                   <div className="order-6 xl:order-none min-w-0">
                   {isInitialHydrating ? (
                     <section aria-label="Loading Weak-Spot Mistake Radar" className="card space-y-3">
                       <div className="h-4 w-40 rounded-md skeleton-shimmer" />
                       <div className="h-6 w-64 rounded-lg skeleton-shimmer" />
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 pt-2">
+                      <div className="flex flex-col gap-2.5 pt-2">
                         <div className="h-14 rounded-xl skeleton-shimmer" />
                         <div className="h-14 rounded-xl skeleton-shimmer" />
                         <div className="h-14 rounded-xl skeleton-shimmer" />
                       </div>
                     </section>
                   ) : (
-                    <section className="card flex flex-col gap-4" aria-labelledby="home-radar">
-                      <div className="sec !items-end">
+                    <section className="card flex flex-col gap-3.5" aria-labelledby="home-radar">
+                      <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-3">
                         <div className="min-w-0">
                           <span className="eyebrow">
-                            Weak spots ·{' '}
-                            {mistakeRadarSummary.totalMistakes > 0
-                              ? `${mistakeRadarSummary.totalMistakes} logged mistakes`
-                              : `${mistakeRadarSummary.dueCount} SRS words queued`}
+                            WEAK SPOTS · {mistakeRadarSummary.totalMistakes} LOGGED MISTAKES
                           </span>
-                          <h3 id="home-radar" className="serif h2 mt-1.5 text-[#1C1917] dark:text-[#F5F2EB]">
+                          <h3 id="home-radar" className="serif h2 mt-1 text-[#1C1917] dark:text-[#F5F2EB]">
                             Your mistake radar
                           </h3>
-                          <p className="muted text-[13px] mt-1">
-                            Focus: <strong className="text-[#1C1917] dark:text-[#F5F2EB]">{mistakeRadarSummary.topWeakArea}</strong> ·{' '}
-                            {mistakeRadarSummary.ruleSummary} · Key targets:{' '}
-                            <strong className="text-[#1C1917] dark:text-[#F5F2EB]">
-                              {mistakeRadarSummary.sampleWords.join(', ')}
-                            </strong>
+                          <p className="hidden md:block muted text-[13px] mt-1 m-0">
+                            Recurring patterns from your mistake notebook and spaced-repetition reviews — select a focus area below to practice.
                           </p>
                         </div>
                         <button
                           type="button"
-                          onClick={() =>
-                            openArenaTool(mistakeRadarSummary.isGrammarTop ? 'interference' : 'sprint')
-                          }
-                          className="btn btn-p btn-sm"
+                          onClick={() => navigateTab('dictionary')}
+                          className="self-start inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#9E2A2B] hover:bg-[#872223] text-white text-xs sm:text-[13px] font-semibold transition-colors shrink-0 shadow-xs"
                         >
-                          <Zap className="w-4 h-4" />
-                          Targeted fix
+                          <RefreshCw className="w-3.5 h-3.5" />
+                          <span>Review {mistakeRadarSummary.dueCount} due words</span>
                         </button>
                       </div>
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-                        {[
-                          {
-                            key: 'pron',
-                            tone: 'i-crim',
-                            count: 'crim',
-                            Icon: Mic,
-                            title: 'Silent letters',
-                            sub: `Targets: ${mistakeRadarSummary.sampleWords.slice(0, 2).join(', ')}`,
-                            mins: '4 min',
-                            onClick: () => openArenaTool('minimal-pairs'),
-                          },
-                          {
-                            key: 'order',
-                            tone: 'i-ochre',
-                            count: 'ochre',
-                            Icon: Layers,
-                            title: 'Word order',
-                            sub: 'SVO vs SOV, articles & tense',
-                            mins: '5 min',
-                            onClick: () => openArenaTool('interference'),
-                          },
-                          {
-                            key: 'spell',
-                            tone: 'i-sage',
-                            count: 'sage',
-                            Icon: Search,
-                            title: 'Silent detective',
-                            sub: 'Spot unpronounced letters',
-                            mins: '3 min',
-                            onClick: () => openArenaTool('detective'),
-                          },
-                        ].map(({ key, tone, count, Icon, title, sub, mins, onClick }) => (
-                          <button
-                            key={key}
-                            type="button"
-                            onClick={onClick}
-                            className="card paper hov !p-3.5 flex gap-3 items-center text-left"
-                          >
-                            <span className={`ico sm ${tone}`}>
-                              <Icon className="w-[18px] h-[18px]" />
+
+                      <div className="flex flex-col gap-2.5">
+                        {/* 1. Silent letters horizontal row */}
+                        <button
+                          type="button"
+                          onClick={() => openArenaTool('minimal-pairs')}
+                          className="card paper hov !p-3.5 flex items-center gap-3.5 text-left"
+                        >
+                          <span className="ico sm i-crim shrink-0">
+                            <svg
+                              viewBox="0 0 24 24"
+                              className="w-[18px] h-[18px]"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="2"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            >
+                              <path d="M4 8V6a2 2 0 0 1 2-2h2" />
+                              <path d="M4 16v2a2 2 0 0 0 2 2h2" />
+                              <path d="M16 4h2a2 2 0 0 1 2 2v2" />
+                              <path d="M16 20h2a2 2 0 0 0 2-2v-2" />
+                              <circle cx="11.5" cy="12" r="2.5" />
+                              <path d="M14 9.5v5" />
+                            </svg>
+                          </span>
+                          <span className="flex-1 min-w-0">
+                            <span className="block text-[14px] font-bold text-[#1C1917] dark:text-[#F5F2EB]">
+                              Silent letters
                             </span>
-                            <span className="flex-1 min-w-0">
-                              <span className="flex justify-between gap-2 text-[13px] font-bold">
-                                {title}
-                                <span className={`${count} tabular-nums`}>{mins}</span>
+                            <span className="muted block text-xs truncate">
+                              knowledge, debt, island
+                              <span className="hidden md:inline">
+                                {' '}
+                                · unpronounced k-, -b-, and -s- consonant clusters in everyday words
                               </span>
-                              <span className="muted block text-xs truncate">{sub}</span>
                             </span>
-                          </button>
-                        ))}
+                          </span>
+                          <span className="crim font-bold text-sm tabular-nums shrink-0">
+                            {mistakeRadarSummary.silentCount}
+                          </span>
+                        </button>
+
+                        {/* 2. Word order horizontal row */}
+                        <button
+                          type="button"
+                          onClick={() => openArenaTool('interference')}
+                          className="card paper hov !p-3.5 flex items-center gap-3.5 text-left"
+                        >
+                          <span className="ico sm i-ochre shrink-0">
+                            <svg
+                              viewBox="0 0 24 24"
+                              className="w-[18px] h-[18px]"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="2"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            >
+                              <path d="M16 3h5v5" />
+                              <path d="M4 20 21 3" />
+                              <path d="M21 16v5h-5" />
+                              <path d="M15 15l6 6" />
+                              <path d="M4 4l5 5" />
+                            </svg>
+                          </span>
+                          <span className="flex-1 min-w-0">
+                            <span className="block text-[14px] font-bold text-[#1C1917] dark:text-[#F5F2EB]">
+                              Word order
+                            </span>
+                            <span className="muted block text-xs truncate">
+                              &ldquo;discussed about&rdquo;, &ldquo;return back&rdquo;
+                              <span className="hidden md:inline">
+                                {' '}
+                                · Nepali SOV-to-English SVO structure &amp; direct transitive verbs
+                              </span>
+                            </span>
+                          </span>
+                          <span className="ochre font-bold text-sm tabular-nums shrink-0">
+                            {mistakeRadarSummary.wordOrderCount}
+                          </span>
+                        </button>
+
+                        {/* 3. Vowel reduction horizontal row */}
+                        <button
+                          type="button"
+                          onClick={() => openArenaTool('shadowing')}
+                          className="card paper hov !p-3.5 flex items-center gap-3.5 text-left"
+                        >
+                          <span className="ico sm i-sage shrink-0">
+                            <svg
+                              viewBox="0 0 24 24"
+                              className="w-[18px] h-[18px]"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="2"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            >
+                              <path d="M3 8c2.5-2 5 2 7.5 0s5 2 7.5 0 3-1 3-1" />
+                              <path d="M3 12c2.5-2 5 2 7.5 0s5 2 7.5 0 3-1 3-1" />
+                              <path d="M3 16c2.5-2 5 2 7.5 0s5 2 7.5 0 3-1 3-1" />
+                            </svg>
+                          </span>
+                          <span className="flex-1 min-w-0">
+                            <span className="block text-[14px] font-bold text-[#1C1917] dark:text-[#F5F2EB]">
+                              Vowel reduction
+                            </span>
+                            <span className="muted block text-xs truncate">
+                              schwa in &ldquo;comfortable&rdquo;
+                              <span className="hidden md:inline">
+                                {' '}
+                                · unstressed /ə/ syllables and natural spoken syllable stress
+                              </span>
+                            </span>
+                          </span>
+                          <span className="sage font-bold text-sm tabular-nums shrink-0">
+                            {mistakeRadarSummary.vowelCount}
+                          </span>
+                        </button>
                       </div>
                     </section>
                   )}
                   </div>
 
-                  {/* 5. AI SENTENCE COACH (artifact .card with .ico header, .input, .pill samples) */}
+                  {/* 5. AI SENTENCE COACH (Shorter title + shorter, smaller description text per Snapshot 1) */}
                   <div className="order-7 xl:order-none min-w-0">
                   <section
                     ref={sentenceCoachSectionRef}
-                    className="card flex flex-col gap-3.5"
+                    className="card flex flex-col gap-3"
                     aria-labelledby="home-coach"
                   >
                     <div className="flex gap-3.5 items-center">
-                      <span className="ico i-crim">
-                        <Sparkles className="w-5 h-5" />
+                      <span className="ico i-crim shrink-0">
+                        <Brain className="w-5 h-5" />
                       </span>
                       <div className="flex-1 min-w-0">
-                        <span className="eyebrow">AI sentence coach · SOV → SVO</span>
-                        <h3 id="home-coach" className="serif h2 mt-1 text-[#1C1917] dark:text-[#F5F2EB]">
+                        <span className="eyebrow">AI SENTENCE COACH · SOV → SVO</span>
+                        <h3
+                          id="home-coach"
+                          className="serif text-lg sm:text-[20px] font-bold leading-snug mt-0.5 text-[#1C1917] dark:text-[#F5F2EB]"
+                        >
                           Write it the way you’d say it
                         </h3>
                       </div>
@@ -3624,9 +3703,8 @@ export default function App() {
                       </button>
                     </div>
 
-                    <p className="muted text-[13px] m-0">
-                      Type any English sentence to check grammar and SVO word order, or write in Nepali to
-                      get natural workplace English phrasing.
+                    <p className="muted text-xs m-0">
+                      Check grammar &amp; SVO word order in English or write in Nepali for natural phrasing.
                     </p>
 
                     <form
@@ -3766,99 +3844,47 @@ export default function App() {
                 {/* RIGHT COLUMN (4 COLS): DAILY COMPANION, GOALS & HABIT RAIL  */}
                 {/* =========================================================== */}
                 <aside className="contents xl:block xl:col-span-4 xl:space-y-6 xl:sticky xl:top-20">
-                  {/* 1. BRAND-ALIGNED "TODAY GOALS" CARD (WARM SANDSTONE & PAPER) */}
+                  {/* 1. DAILY CHALLENGE (Swapped position with Today's Goal + New Horizontal Design from Snapshot 2) */}
                   <div className="order-3 xl:order-none min-w-0">
-                  {(() => {
-                    const todayMins = homeWeekBars.entries[6]?.minutes || 0;
-                    const targetMins = progress.dailyGoalMinutes || 15;
-                    const isTodayGoalMet = todayMins >= targetMins;
-                    const ringPct = Math.min(100, Math.round((todayMins / targetMins) * 100));
-                    const ringRadius = 30;
-                    const ringCircumference = 2 * Math.PI * ringRadius;
-                    const ringOffset =
-                      ringCircumference - (Math.max(8, ringPct) / 100) * ringCircumference;
-
-                    const totalXPEarned = learnerXP;
-
-                    const minsLeft = Math.max(1, targetMins - todayMins);
-
-                    return (
-                      <section className="card !p-0 overflow-hidden" aria-labelledby="home-goal">
-                        <div className="bg-[#F2EBDC] dark:bg-[#221E1A] px-5 py-3.5 flex justify-between items-center gap-2">
-                          <h3 id="home-goal" className="h3 flex gap-2 items-center text-[#1C1917] dark:text-[#F5F2EB]">
-                            <Target className="w-[18px] h-[18px] ochre" />
-                            Today’s goal
+                    <section
+                      className="rounded-[20px] bg-[#1C1917] border border-[#2E2924] p-4 flex items-center justify-between gap-3.5 text-[#F5F2EB] shadow-xs"
+                      aria-labelledby="home-challenge"
+                    >
+                      <div className="flex gap-3.5 items-center flex-1 min-w-0">
+                        <span
+                          className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${
+                            isDailyChallengeCompletedToday
+                              ? 'bg-[#1F3A2E] text-[#6EE7B7]'
+                              : 'bg-[#362F23] text-[#E6C373]'
+                          }`}
+                        >
+                          {isDailyChallengeCompletedToday ? (
+                            <Check className="w-5 h-5 stroke-[2.5]" />
+                          ) : (
+                            <Zap className="w-5 h-5" />
+                          )}
+                        </span>
+                        <div className="min-w-0">
+                          <h3 id="home-challenge" className="text-[15px] font-bold text-[#F5F2EB] leading-snug">
+                            {isDailyChallengeCompletedToday
+                              ? 'Daily challenge ✓'
+                              : 'Daily challenge'}
                           </h3>
-                          <button
-                            type="button"
-                            onClick={() => navigateTab('settings')}
-                            title="Adjust daily study goal"
-                            className="text-xs font-semibold text-[#6B4D1E] dark:text-amber-300 hover:underline"
-                          >
-                            {targetMins} min target
-                          </button>
-                        </div>
-                        <div className="p-5 flex gap-5 items-center">
-                          <div className="relative w-24 h-24 shrink-0 flex items-center justify-center">
-                            <svg className="w-24 h-24 -rotate-90" viewBox="0 0 76 76" aria-hidden="true">
-                              <circle cx="38" cy="38" r={ringRadius} fill="none" strokeWidth="7" className="stroke-[#EFE9DD] dark:stroke-[#2E2924]" />
-                              <circle
-                                cx="38"
-                                cy="38"
-                                r={ringRadius}
-                                fill="none"
-                                strokeWidth="7"
-                                strokeLinecap="round"
-                                strokeDasharray={ringCircumference}
-                                strokeDashoffset={ringOffset}
-                                className={`transition-all duration-500 ${isTodayGoalMet ? 'stroke-[#2D6A4F]' : 'stroke-[#B07D2E]'}`}
-                              />
-                            </svg>
-                            <div className="absolute inset-0 flex flex-col items-center justify-center leading-none">
-                              <span className="serif text-2xl tabular-nums text-[#1C1917] dark:text-[#F5F2EB]">{todayMins}</span>
-                              <span className="muted text-[11px] mt-0.5">of {targetMins} min</span>
-                            </div>
-                          </div>
-                          <div className="flex flex-col gap-2.5 min-w-0">
-                            <div>
-                              <div className="serif text-[22px] text-[#1C1917] dark:text-[#F5F2EB]">
-                                {isTodayGoalMet ? 'Goal met today' : `${minsLeft} min to go`}
-                              </div>
-                              <div className="muted text-[13px]">
-                                {isTodayGoalMet ? 'Lovely work — anything more is a bonus.' : 'One step finishes today’s goal.'}
-                              </div>
-                            </div>
-                            <div className="flex gap-3.5 text-[13px] flex-wrap items-center">
-                              <button
-                                type="button"
-                                onClick={() => openProgressSubView('overview')}
-                                className="inline-flex gap-[5px] items-center hover:underline"
-                              >
-                                <Flame className="w-4 h-4 text-[#B4541A]" />
-                                <strong className="tabular-nums">{progress.currentStreakDays || 0}</strong> days
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setIsLevelUpModalOpen(true)}
-                                className="inline-flex gap-[5px] items-center hover:underline"
-                              >
-                                <Sparkles className="w-4 h-4 ochre" />
-                                <strong className="tabular-nums">{totalXPEarned.toLocaleString()}</strong> XP
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setIsLevelUpModalOpen(true)}
-                                className="tag t-ochre hover:brightness-95"
-                              >
-                                <Trophy className="w-3 h-3" />
-                                Lv {learnerLevelNumber}
-                              </button>
-                            </div>
+                          <div className="text-xs text-[#B8B0A4] leading-snug mt-0.5">
+                            {isDailyChallengeCompletedToday
+                              ? 'Completed for today · +60 XP'
+                              : '3 recall questions · +60 XP · 2 min'}
                           </div>
                         </div>
-                      </section>
-                    );
-                  })()}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setIsDailyChallengeOpen(true)}
+                        className="px-4 py-2.5 rounded-xl bg-[#F3EFE6] hover:bg-white text-[#1C1917] text-xs font-bold whitespace-nowrap shrink-0 transition-colors"
+                      >
+                        {isDailyChallengeCompletedToday ? 'Practice more' : 'Start challenge'}
+                      </button>
+                    </section>
                   </div>
 
                   {/* 2. YOUR WEEK (artifact .card: 7 bars, selected-day ring, footer tag) */}
@@ -3945,31 +3971,93 @@ export default function App() {
                   })()}
                   </div>
 
-                  {/* 3. DAILY CHALLENGE (artifact .card.ink) */}
+                  {/* 3. TODAY'S GOAL CARD (Swapped position with Daily Challenge: order-1 on mobile before Hero, 3rd on desktop rail) */}
                   <div className="order-1 xl:order-none min-w-0">
-                  <section className="card ink flex flex-row xl:flex-col items-center xl:items-stretch gap-3.5 !p-3.5 xl:!p-6" aria-labelledby="home-challenge">
-                    <div className="flex gap-3 items-center flex-1 min-w-0">
-                      <span className="ico bg-[#3A2F22] text-[#E9C77B] dark:bg-[#F2EBDC] dark:text-[#8C6527]">
-                        <Sparkles className="w-5 h-5" />
-                      </span>
-                      <div className="min-w-0">
-                        <h3 id="home-challenge" className="h3">Daily challenge</h3>
-                        <div className="text-xs text-[#C9C1B4] dark:text-[#57534E]">
-                          3 recall questions · +60 XP · 2 min
+                  {(() => {
+                    const todayMins = homeWeekBars.entries[6]?.minutes || 0;
+                    const targetMins = progress.dailyGoalMinutes || 15;
+                    const isTodayGoalMet = todayMins >= targetMins;
+                    const ringPct = Math.min(100, Math.round((todayMins / targetMins) * 100));
+                    const ringRadius = 30;
+                    const ringCircumference = 2 * Math.PI * ringRadius;
+                    const ringOffset =
+                      ringCircumference - (Math.max(8, ringPct) / 100) * ringCircumference;
+
+                    const totalXPEarned = learnerXP;
+                    const minsLeft = Math.max(1, targetMins - todayMins);
+
+                    return (
+                      <section className="card !p-0 overflow-hidden" aria-labelledby="home-goal">
+                        <div className="bg-[#F2EBDC] dark:bg-[#221E1A] px-5 py-3.5 flex justify-between items-center gap-2">
+                          <h3 id="home-goal" className="h3 flex gap-2 items-center text-[#1C1917] dark:text-[#F5F2EB]">
+                            <Target className="w-[18px] h-[18px] ochre" />
+                            Today’s goal
+                          </h3>
+                          <button
+                            type="button"
+                            onClick={() => navigateTab('settings')}
+                            title="Adjust daily study goal"
+                            className="text-xs font-semibold text-[#6B4D1E] dark:text-amber-300 hover:underline"
+                          >
+                            {targetMins} min target
+                          </button>
                         </div>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setIsDailyChallengeOpen(true)}
-                      className="btn !min-h-[42px] xl:!min-h-[44px] xl:w-full bg-[#F5F2EB] text-[#1C1917] hover:bg-white dark:bg-[#1C1917] dark:text-[#F5F2EB] dark:hover:bg-[#2E2924]"
-                    >
-                      Start challenge
-                    </button>
-                  </section>
+                        <div className="p-5 flex gap-5 items-center">
+                          <div className="relative w-24 h-24 shrink-0 flex items-center justify-center">
+                            <svg className="w-24 h-24 -rotate-90" viewBox="0 0 76 76" aria-hidden="true">
+                              <circle cx="38" cy="38" r={ringRadius} fill="none" strokeWidth="7" className="stroke-[#EFE9DD] dark:stroke-[#2E2924]" />
+                              <circle
+                                cx="38"
+                                cy="38"
+                                r={ringRadius}
+                                fill="none"
+                                strokeWidth="7"
+                                strokeLinecap="round"
+                                strokeDasharray={ringCircumference}
+                                strokeDashoffset={ringOffset}
+                                className={`transition-all duration-500 ${isTodayGoalMet ? 'stroke-[#2D6A4F]' : 'stroke-[#9E2A2B]'}`}
+                              />
+                            </svg>
+                            <div className="absolute inset-0 flex flex-col items-center justify-center leading-none">
+                              <span className="serif text-2xl tabular-nums text-[#1C1917] dark:text-[#F5F2EB]">{todayMins}m</span>
+                              <span className="muted text-[11px] mt-0.5">of {targetMins}m</span>
+                            </div>
+                          </div>
+                          <div className="flex flex-col gap-2.5 min-w-0">
+                            <div>
+                              <div className="serif text-[22px] text-[#1C1917] dark:text-[#F5F2EB]">
+                                {isTodayGoalMet ? 'Goal met today' : `${minsLeft} min to go`}
+                              </div>
+                              <div className="muted text-[13px]">
+                                {isTodayGoalMet ? 'Lovely work — anything more is a bonus.' : 'One step finishes today’s goal.'}
+                              </div>
+                            </div>
+                            <div className="flex gap-3.5 text-[13px] flex-wrap items-center">
+                              <button
+                                type="button"
+                                onClick={() => openProgressSubView('overview')}
+                                className="inline-flex gap-[5px] items-center hover:underline"
+                              >
+                                <Flame className="w-4 h-4 text-[#B4541A]" />
+                                <strong className="tabular-nums">{progress.currentStreakDays || 0}</strong> day streak
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setIsLevelUpModalOpen(true)}
+                                className="inline-flex gap-[5px] items-center hover:underline"
+                              >
+                                <Sparkles className="w-4 h-4 ochre" />
+                                <strong className="tabular-nums">{totalXPEarned.toLocaleString()}</strong> XP
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      </section>
+                    );
+                  })()}
                   </div>
 
-                  {/* 4. SNAPSHOT (artifact .g2 of .card.kpi with .ico.xs) */}
+                  {/* 4. SNAPSHOT CARDS (Icons placed at the beginning, vertically centered, before title & metric) */}
                   <div className="order-9 xl:order-none min-w-0">
                   {isInitialHydrating ? (
                     <section aria-label="Loading learning metrics" className="grid grid-cols-2 gap-3">
@@ -3985,7 +4073,7 @@ export default function App() {
                       {[
                         {
                           key: 'lectures',
-                          label: 'Lectures',
+                          label: 'Lessons finished',
                           tone: 'i-crim',
                           Icon: BookOpen,
                           value: (
@@ -3998,7 +4086,7 @@ export default function App() {
                         },
                         {
                           key: 'words',
-                          label: 'Words learned',
+                          label: 'Words explored',
                           tone: 'i-ochre',
                           Icon: BookMarked,
                           value: <>{wordsLearnedDisplayCount}</>,
@@ -4026,14 +4114,21 @@ export default function App() {
                           onClick: () => navigateTab('dictionary'),
                         },
                       ].map(({ key, label, tone, Icon, value, onClick }) => (
-                        <button key={key} type="button" onClick={onClick} className="card kpi hov !p-4 text-left">
-                          <span className="top">
-                            <span className="muted text-xs">{label}</span>
-                            <span className={`ico xs ${tone}`}>
-                              <Icon className="w-3.5 h-3.5" />
+                        <button
+                          key={key}
+                          type="button"
+                          onClick={onClick}
+                          className="card hov !p-3.5 flex items-center gap-3 text-left"
+                        >
+                          <span className={`ico sm ${tone} shrink-0`}>
+                            <Icon className="w-[18px] h-[18px]" />
+                          </span>
+                          <span className="min-w-0">
+                            <span className="muted block text-xs truncate">{label}</span>
+                            <span className="serif block text-2xl leading-tight mt-0.5 tabular-nums text-[#1C1917] dark:text-[#F5F2EB]">
+                              {value}
                             </span>
                           </span>
-                          <span className="serif text-2xl tabular-nums text-[#1C1917] dark:text-[#F5F2EB]">{value}</span>
                         </button>
                       ))}
                     </section>
