@@ -1,3 +1,4 @@
+import { finishPhoneticsLesson, recordSound } from './phoneticsProgress';
 import { lecturesOpenBefore } from '../data/course/levels';
 import {
   UserProgressState,
@@ -849,3 +850,26 @@ export async function flushPendingSyncQueue(
 }
 
 
+
+/** A finished Phonetics lesson counts as study: it keeps the streak and the daily activity. */
+export function recordPhoneticsLesson(state: UserProgressState, lessonId: string): UserProgressState {
+  const { currentStreakDays, lastStudyDate, streakFreezeShields } = calculateUpdatedStreak(state);
+  const today = getTodayDateString();
+  const activity = state.studyActivityByDate || {};
+  const nextState: UserProgressState = {
+    ...state,
+    currentStreakDays,
+    lastStudyDate,
+    streakFreezeShields,
+    phonetics: finishPhoneticsLesson(state.phonetics, lessonId),
+    studyActivityByDate: { ...activity, [today]: (activity[today] || 0) + 2 },
+  };
+  saveUserProgress(nextState);
+  return nextState;
+}
+
+export function recordPhoneticsSound(state: UserProgressState, sound: string, right: boolean): UserProgressState {
+  const nextState = { ...state, phonetics: recordSound(state.phonetics, sound, right) };
+  saveUserProgress(nextState);
+  return nextState;
+}

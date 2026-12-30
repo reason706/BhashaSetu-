@@ -1,5 +1,5 @@
 import { LEVELS } from '../data/course/levels';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowRight,
   Bell,
@@ -29,8 +29,10 @@ export interface WelcomeOnboardingResult {
 interface WelcomeOnboardingProps {
   isOpen: boolean;
   learnerFirstName?: string;
-  firstLessonTitle: string;
-  firstLessonNumber: number;
+  lessons: { level: CEFRLevel; title: string; lectureNumber: number }[];
+  /** Set by the placement test */
+  placedLevel: CEFRLevel | null;
+  onFindLevel: () => void;
   defaultLevel: CEFRLevel;
   defaultGoalMinutes: number;
   defaultLanguageMode: LanguageMode;
@@ -75,8 +77,9 @@ const optionClass = (selected: boolean) =>
 export function WelcomeOnboarding({
   isOpen,
   learnerFirstName,
-  firstLessonTitle,
-  firstLessonNumber,
+  lessons,
+  placedLevel,
+  onFindLevel,
   defaultLevel,
   defaultGoalMinutes,
   defaultLanguageMode,
@@ -86,6 +89,12 @@ export function WelcomeOnboarding({
 }: WelcomeOnboardingProps) {
   const [step, setStep] = useState(0);
   const [level, setLevel] = useState<CEFRLevel>(defaultLevel);
+  useEffect(() => {
+    if (placedLevel) setLevel(placedLevel);
+  }, [placedLevel]);
+  const firstLesson = lessons.find((l) => l.level === level) || lessons[0];
+  const firstLessonTitle = firstLesson?.title || '';
+  const firstLessonNumber = firstLesson?.lectureNumber || 1;
   const [goal, setGoal] = useState<number>(
     GOAL_OPTIONS.some((g) => g.minutes === defaultGoalMinutes) ? defaultGoalMinutes : 15
   );
@@ -213,6 +222,9 @@ export function WelcomeOnboarding({
               </h1>
               <p className="text-sm text-[#6E685F] dark:text-[#A8A29E]">You can change this any time in Settings.</p>
             </div>
+            <button type="button" onClick={onFindLevel} className="btn btn-g w-full mb-3">
+              Not sure? Take a short test
+            </button>
             <div className="flex flex-col gap-3" role="radiogroup" aria-label="Learning level">
               {LEVEL_OPTIONS.map(({ id, name, desc, Icon }) => (
                 <button key={id} type="button" role="radio" aria-checked={level === id} onClick={() => setLevel(id)} className={optionClass(level === id)}>

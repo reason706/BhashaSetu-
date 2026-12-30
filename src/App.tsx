@@ -1,3 +1,8 @@
+import { PlacementTestModal } from './components/learn/PlacementTestModal';
+import { SOUNDS } from './data/phonetics/sounds';
+import { PHONETICS_LESSONS } from './data/phonetics/units';
+import { soundStatus } from './services/phoneticsProgress';
+import { PhoneticsView } from './components/PhoneticsView';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Home,
@@ -93,6 +98,8 @@ import {
   recordDetectiveSolved,
   recordRolePlayCompleted,
   resetAllUserProgress,
+  recordPhoneticsLesson,
+  recordPhoneticsSound,
 } from './services/storage';
 import { speechService } from './services/speech';
 import { useOnlineStatus } from './hooks/usePWA';
@@ -144,6 +151,10 @@ export default function App() {
   // Global Top Search Bar State
   const [globalSearchQuery, setGlobalSearchQuery] = useState('');
   const [isSearchDropdownOpen, setIsSearchDropdownOpen] = useState(false);
+  const [isPlacementOpen, setIsPlacementOpen] = useState(false);
+  const [placedLevel, setPlacedLevel] = useState<CEFRLevel | null>(null);
+  /** Unit to open in Phonetics when coming from a lesson */
+  const [phoneticsUnit, setPhoneticsUnit] = useState<number | null>(null);
   // Phones: search collapses to an icon that expands over the whole top bar
   const [isMobileSearchOpen, setIsMobileSearchOpen] = useState(false);
   const globalSearchInputRef = useRef<HTMLInputElement | null>(null);
@@ -1191,6 +1202,13 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: scrollBehavior() });
   };
 
+  const openPhonetics = (unit: number | null = null) => {
+    setPhoneticsUnit(unit);
+    setActiveLectureId(null);
+    setActiveTab('phonetics');
+    window.scrollTo({ top: 0 });
+  };
+
   const openArenaTool = (tool: ArenaToolTab) => {
     setInitialArenaTool(tool);
     setActiveLectureId(null);
@@ -1296,8 +1314,9 @@ export default function App() {
         result.dailyGoalMinutes
       )
     );
-    if (startFirstLesson && firstCoreLecture) {
-      openLecture(firstCoreLecture.id, 0);
+    const firstOfLevel = CORE_SYLLABUS.find((l) => l.level === result.level) || firstCoreLecture;
+    if (startFirstLesson && firstOfLevel) {
+      openLecture(firstOfLevel.id, 0);
     } else {
       navigateTab('home');
     }
@@ -2316,6 +2335,16 @@ export default function App() {
               onBackToDashboard={() => setActiveLectureId(null)}
               onOpenSectionDictionary={openSectionInDictionary}
             />
+          ) : activeTab === 'phonetics' ? (
+            <PhoneticsView
+              key={phoneticsUnit ?? 'all'}
+              progress={progress.phonetics}
+              showNepali={languageMode !== 'english-only'}
+              initialUnit={phoneticsUnit}
+              onSound={(sound, right) => setProgress((prev) => recordPhoneticsSound(prev, sound, right))}
+              onFinishLesson={(id) => setProgress((prev) => recordPhoneticsLesson(prev, id))}
+              onOpenTool={openArenaTool}
+            />
           ) : activeTab === 'dictionary' ? (
             <DictionaryView
               lectures={allLectures}
@@ -2609,6 +2638,10 @@ export default function App() {
                   <Layers className="w-3.5 h-3.5" />
                   {isLessonProgressExpanded ? 'Hide track & quiz details' : 'Track & quiz details'}
                   {isLessonProgressExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                </button>
+                <button type="button" onClick={() => setIsPlacementOpen(true)} className="pill !min-h-[36px] !text-xs ml-2">
+                  <Target className="w-3.5 h-3.5" />
+                  Find my level
                 </button>
                 {isLessonProgressExpanded && (
                   <div className="mt-3 animate-fade-up">
@@ -3160,6 +3193,31 @@ export default function App() {
                     );
                   })()}
                   </div>
+
+                  {/* Phonetics: its own course, one tap from Home */}
+                  {(() => {
+                    const doneIds = progress.phonetics?.doneLessonIds || [];
+                    const next = PHONETICS_LESSONS.find((l) => !doneIds.includes(l.id)) || PHONETICS_LESSONS[0];
+                    const strongCount = SOUNDS.filter((x) => soundStatus(progress.phonetics?.sounds[x.symbol]) === 'strong').length;
+                    return (
+                      <button type="button" onClick={() => openPhonetics(next.unit)} className="card hov !p-4 md:!p-5 flex items-center gap-4 text-left">
+                        <span className="mono w-14 h-14 shrink-0 rounded-2xl bg-[#1C1917] dark:bg-[#F5F2EB] text-[#F4E4D5] dark:text-[#1C1917] flex items-center justify-center text-2xl">
+                          {next.kind === 'sound' ? next.sounds[0] : 'æ'}
+                        </span>
+                        <span className="flex-1 min-w-0">
+                          <span className="eyebrow block">Phonetics · {next.num}</span>
+                          <span className="serif block text-[17px] md:text-lg leading-tight text-[#1C1917] dark:text-[#F5F2EB]">{next.title}</span>
+                          <span className="track block mt-2.5">
+                            <span className="fill" style={{ width: `${(doneIds.length / PHONETICS_LESSONS.length) * 100}%` }} />
+                          </span>
+                          <span className="muted block text-xs mt-1.5">
+                            {strongCount} of {SOUNDS.length} sounds strong
+                          </span>
+                        </span>
+                        <ArrowRight className="w-5 h-5 crim shrink-0" />
+                      </button>
+                    );
+                  })()}
 
                   {/* 2. QUICK TOOLS (artifact: .card.hov tiles with .ico) */}
                   <div className="order-4 xl:order-none min-w-0">
@@ -4274,12 +4332,23 @@ export default function App() {
       />
 
       {/* First-run Welcome onboarding (level, daily goal, explanation language) */}
+      <PlacementTestModal
+        isOpen={isPlacementOpen}
+        onClose={() => setIsPlacementOpen(false)}
+        onChoose={(level) => {
+          setIsPlacementOpen(false);
+          setPlacedLevel(level);
+          if (!showWelcomeOnboarding) handleUpdateLevel(level);
+        }}
+      />
+
       <WelcomeOnboarding
         isOpen={showWelcomeOnboarding}
         learnerFirstName={progress.userName?.trim().split(' ')[0] || undefined}
-        firstLessonTitle={firstCoreLecture?.title || ''}
-        firstLessonNumber={firstCoreLecture?.lectureNumber || 1}
-        defaultLevel={progress.selectedLevel}
+        lessons={CORE_SYLLABUS}
+        placedLevel={placedLevel}
+        onFindLevel={() => setIsPlacementOpen(true)}
+        defaultLevel="Pre-A1"
         defaultGoalMinutes={progress.dailyGoalMinutes || 15}
         defaultLanguageMode={languageMode}
         defaultReminder={progress.dailyReminderEnabled !== false}
