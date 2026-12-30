@@ -1,4 +1,4 @@
-export type CEFRLevel = 'B1' | 'B2' | 'C1';
+export type CEFRLevel = 'Pre-A1' | 'A1' | 'A2' | 'B1' | 'B2' | 'C1';
 
 export interface WordSegment {
   text: string;
@@ -156,6 +156,19 @@ export interface LectureUnit {
   estimatedMinutes: number;
   isCustomAI?: boolean;
   createdAt?: string;
+  /** One line: "After this lesson you can ..." */
+  canDo?: string;
+  /** New English sounds taught in this lesson (Part 1), as IPA symbols */
+  soundSymbols?: string[];
+  /** Words the learner can already read sound by sound (Part 1) */
+  readWords?: { word: string; sounds: string[] }[];
+  /** Short English grammar points for the Grammar step */
+  grammarPoints?: string[];
+  /** Short text to read and a writing task with a model answer (self-check) */
+  readWrite?: { text: string; task: string; model: string };
+  /** Phonetics unit (1-12) to practise alongside this lesson */
+  phoneticsUnit?: number;
+  isReview?: boolean;
   moduleA_vocabulary: VocabularyItem[];
   moduleB_pronunciation: PronunciationItem[];
   moduleC_spelling: SpellingModule;
