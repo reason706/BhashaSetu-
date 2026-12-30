@@ -2334,6 +2334,7 @@ export default function App() {
               onUpdateWordSRS={handleUpdateWordSRS}
               onBackToDashboard={() => setActiveLectureId(null)}
               onOpenSectionDictionary={openSectionInDictionary}
+              onOpenPhonetics={openPhonetics}
             />
           ) : activeTab === 'phonetics' ? (
             <PhoneticsView
@@ -4343,7 +4344,7 @@ export default function App() {
       />
 
       <WelcomeOnboarding
-        isOpen={showWelcomeOnboarding}
+        isOpen={showWelcomeOnboarding && !isPlacementOpen}
         learnerFirstName={progress.userName?.trim().split(' ')[0] || undefined}
         lessons={CORE_SYLLABUS}
         placedLevel={placedLevel}

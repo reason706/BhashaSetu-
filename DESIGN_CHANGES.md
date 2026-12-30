@@ -342,3 +342,32 @@ Settings, Dictionary, Welcome / About / Pop-ups.
   Dictionary, Arena, Progress and Settings
 
 **Untouched:** the sidebar and the mobile bottom bar.
+
+
+---
+
+# Course build: 74 lessons and the Phonetics section
+
+## Added
+| Where | What |
+|---|---|
+| Sidebar and bottom bar | One new button: Phonetics ("Sounds" on phones). Nothing else in the bars changed. |
+| Phonetics | 12 units, 57 lessons. All 44 sounds taught once. Sound lessons: hear, mouth, say, compare, where, quiz. Sound chart, ear training, symbol reading, say it, my weak sounds. |
+| Lessons | 74 lessons in six parts (Pre-A1 to C1), numbered 1.1 to 74.5. Only the learner's own part is open on the page. |
+| Lesson player | Intro page first, optional warm-up, own words only (word bank behind "More words"), sound cards, "sound it out", listen without text, read and write with a model answer, 10-question check (8 to pass), 20-question part test on review lessons. |
+| Welcome, Lessons | "Find my level" test. New learners start at the first lesson of the level they pick. |
+| Home | Phonetics card with the next lesson. |
+
+## Changed
+- The 12 original lectures keep their ids and content. New numbers: 1→42, 2→44, 3→55, 4→56, 5→60, 6→61, 7→48, 8→46, 9→58, 10→59, 11→62, 12→69.
+- Lectures a learner could open before stay open (`keepOpenLectureIds`).
+- B1, B2 and C1 badges now need the whole part. Badges already earned stay earned.
+- Cards that showed lecture 1's content in every lecture now show each lesson's own content.
+- Certificates and dictation accuracy no longer show made-up values when there is no data.
+- Cloud: levels below B1 are stored inside the progress snapshot, so the Firebase rules did not need to change.
+
+## Not done
+- Larger word packs from the course book (3,820 words). New lessons have about 9 or 10 core words each.
+- The book's extra everyday words for the 12 original lectures.
+- Recorded audio for single sounds. The app uses the browser's voice.
+- A fluent Nepali speaker has not yet checked the new Nepali text.

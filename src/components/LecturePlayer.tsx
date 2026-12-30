@@ -66,6 +66,10 @@ import { getMassiveLexicon } from '../data/massiveLexicon';
 import { CORE_SYLLABUS } from '../data/syllabus';
 import { WordPhoneticsPopover } from './ui/ResponsivePrimitives';
 import { toast } from 'sonner';
+import { levelInfo } from '../data/course/levels';
+import { buildLessonCheck, buildPartTest, buildWarmUp } from '../data/course/lessonQuiz';
+import { LessonSoundCards, PhoneticsLink, ReadAndWrite, SoundItOut } from './learn/LessonExtras';
+import { QuizAnswer, QuizItem, QuizResult, QuizRunner } from './learn/QuizRunner';
 import {
   scrollBehavior,
   useModalBehavior,
@@ -99,6 +103,7 @@ interface LecturePlayerProps {
   onUpdateWordSRS?: (wordId: string, wasCorrect: boolean) => void;
   onBackToDashboard: () => void;
   onOpenSectionDictionary?: (lectureNumber: number) => void;
+  onOpenPhonetics?: (unit: number) => void;
 }
 
 export type ModuleStep = 0 | 1 | 2 | 3 | 4;
@@ -111,11 +116,11 @@ const MODULE_TABS: {
   description: string;
   Icon: React.ComponentType<{ className?: string }>;
 }[] = [
-  { step: 0, number: '1', label: 'Vocab', shortLabel: 'Vocab', description: '5 words · silent-letter phonics', Icon: BookOpen },
+  { step: 0, number: '1', label: 'Vocab', shortLabel: 'Vocab', description: 'New words, one card at a time', Icon: BookOpen },
   { step: 1, number: '2', label: 'Speak', shortLabel: 'Speak', description: 'Syllables, stress & voice check', Icon: Mic },
-  { step: 2, number: '3', label: 'Spell', shortLabel: 'Spell', description: 'Rule · dictation bee · quizzes', Icon: PenLine },
-  { step: 3, number: '4', label: 'Grammar', shortLabel: 'Grammar', description: 'SOV → SVO builder & capstone', Icon: Shuffle },
-  { step: 4, number: '5', label: 'Dialogue', shortLabel: 'Dialogue', description: 'Trekking clinic role-play', Icon: MessageSquare },
+  { step: 2, number: '3', label: 'Spell', shortLabel: 'Spell', description: 'One rule, dictation and quizzes', Icon: PenLine },
+  { step: 3, number: '4', label: 'Grammar', shortLabel: 'Grammar', description: 'Word order, builder and quiz', Icon: Shuffle },
+  { step: 4, number: '5', label: 'Dialogue', shortLabel: 'Dialogue', description: 'Listen, then play a role', Icon: MessageSquare },
 ];
 
 const ROLE_STYLES: Record<
@@ -190,9 +195,12 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
   onUpdateWordSRS,
   onBackToDashboard,
   onOpenSectionDictionary,
+  onOpenPhonetics,
 }) => {
   const [activeModule, setActiveModule] = useState<ModuleStep>(initialStep);
-  const [showIntroCover, setShowIntroCover] = useState<boolean>(false);
+  const [showIntroCover, setShowIntroCover] = useState<boolean>(
+    () => initialStep === 0 && !isCompleted && completedSteps.length === 0
+  );
   const [speakingId, setSpeakingId] = useState<string | null>(null);
   const [revealedNepaliWordIds, setRevealedNepaliWordIds] = useState<Record<string, boolean>>({});
   const [showSyntaxNepali, setShowSyntaxNepali] = useState<boolean>(languageMode !== 'english-only');
@@ -227,9 +235,7 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
 
   // Step 05: Paginated Dialogue Comprehension & Key Phrases Saved
   const [currentDialogueQuizIdx, setCurrentDialogueQuizIdx] = useState(0);
-  const [savedPhraseIds, setSavedPhraseIds] = useState<Record<string, boolean>>({
-    'phrase-0': true,
-  });
+  const [savedPhraseIds, setSavedPhraseIds] = useState<Record<string, boolean>>({});
 
   // Touch / Pointer Swipe Tracking Ref
   const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
@@ -334,8 +340,46 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
 
   const [showCompletionSummary, setShowCompletionSummary] = useState(false);
 
+  /** The 12 lectures from before the 74-lesson course keep their silent-letter cards */
+  const isFirstOriginal = lecture.id === 'lecture-1-silent-consonants';
+  const isOriginalLecture = lecture.id.startsWith('lecture-');
+  const [showMoreWords, setShowMoreWords] = useState(false);
+  const [hideDialogueText, setHideDialogueText] = useState(false);
+  const [showSceneWords, setShowSceneWords] = useState<Record<number, boolean>>({});
+
+  // End-of-lesson check (ten questions) or part test (twenty, on review lessons)
+  const [checkItems, setCheckItems] = useState<QuizItem[] | null>(null);
+  const [checkAnswers, setCheckAnswers] = useState<QuizAnswer[] | null>(null);
+  const [checkRound, setCheckRound] = useState(0);
+
+  // Five quick questions from earlier lessons, offered before the lesson starts
+  const warmUpItems = useMemo(
+    () => buildWarmUp(lecture, allLectures, completedUnitIds),
+    // Fixed for this visit: answers must not change the questions
+    [lecture.id]
+  );
+  const [warmUpState, setWarmUpState] = useState<'offer' | 'running' | 'done'>('offer');
+  const [warmUpAnswers, setWarmUpAnswers] = useState<QuizAnswer[]>([]);
+
   useEffect(() => {
     setActiveModule(initialStep);
+    setShowIntroCover(initialStep === 0 && !isCompleted && completedSteps.length === 0);
+    setShowMoreWords(false);
+    setHideDialogueText(false);
+    setShowSceneWords({});
+    setCheckItems(null);
+    setCheckAnswers(null);
+    setWarmUpState('offer');
+    setWarmUpAnswers([]);
+    setSelectedPatternIdx(0);
+    setMapperMode('action');
+    setSpotErrorAnswers({});
+    setSpellingAnswers({});
+    setGrammarAnswers({});
+    setMicResults({});
+    setDictationResultsByWordId({});
+    setBuilderPlacedIndices({});
+    setBuilderChecked({});
     setShowCompletionSummary(false);
     setIsPlayingFullDialogue(false);
     setActiveDialogueLineIdx(null);
@@ -360,7 +404,8 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
     setUnmaskedWordIds({});
     setShowMobileOverflowMenu(false);
     setScratchpadDraft(lectureNote || '');
-  }, [lecture.id, initialStep, lectureNote]);
+    // Only a new lesson or step resets the player; saving a note must not
+  }, [lecture.id, initialStep]);
 
   const lectureMistakes = useMemo(
     () => mistakeNotebook.filter((m) => m.lectureId === lecture.id),
@@ -378,8 +423,8 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
   }, [lecture.lectureNumber]);
 
   const allStepOneWords: VocabularyItem[] = useMemo(() => {
-    return [...lecture.moduleA_vocabulary, ...sectionBankWords];
-  }, [lecture.moduleA_vocabulary, sectionBankWords]);
+    return showMoreWords ? [...lecture.moduleA_vocabulary, ...sectionBankWords] : lecture.moduleA_vocabulary;
+  }, [lecture.moduleA_vocabulary, sectionBankWords, showMoreWords]);
 
   const visibleStepOneWords = useMemo(() => {
     return allStepOneWords.slice(0, visibleVocabCount);
@@ -533,7 +578,7 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
       sourceType: 'dictation',
       prompt: `Audio Dictation: Spell "${currentDictationWord.nepaliMeaning}" (${currentDictationWord.ipa})`,
       nepaliHint: currentDictationWord.englishExample,
-      userWrongAnswer: dictationInput.trim() || 'Missed silent letter',
+      userWrongAnswer: dictationInput.trim() || '(left empty)',
       correctAnswer: currentDictationWord.word,
       explanation:
         englishTip ||
@@ -833,6 +878,42 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
     onCompleteLecture(scoreRecord);
     setShowCompletionSummary(true);
     window.scrollTo({ top: 0, behavior: scrollBehavior() });
+  };
+
+  const recordCheckMistake = ({ item, picked, right }: QuizAnswer) => {
+    if (right || !onRecordMistake) return;
+    onRecordMistake({
+      lectureId: lecture.id,
+      lectureNumber: lecture.lectureNumber,
+      category: 'vocabulary',
+      sourceType: 'vocab-quiz',
+      prompt: item.say ? `${item.q} (listening)` : item.q,
+      nepaliHint: item.sub,
+      userWrongAnswer: picked,
+      correctAnswer: item.answer,
+      options: item.options,
+      explanation: item.why || '',
+    });
+  };
+
+  const startLessonCheck = () => {
+    speechService.stop();
+    setIsPlayingFullDialogue(false);
+    setActiveDialogueLineIdx(null);
+    onCompleteStep?.(lecture.id, 4);
+    setCheckItems(lecture.isReview ? buildPartTest(lecture, allLectures) : buildLessonCheck(lecture));
+    setCheckAnswers(null);
+    setCheckRound((n) => n + 1);
+    window.scrollTo({ top: 0 });
+  };
+
+  const finishWithCelebration = () => {
+    speechService.playCelebrationChime();
+    toast.success(`Lesson ${lecture.lectureNumber} finished!`, {
+      description: 'Your progress and quiz scores have been saved.',
+    });
+    setCheckItems(null);
+    handleFinishLecture();
   };
 
   const goToModule = (nextStep: ModuleStep, markCurrentComplete = false) => {
@@ -1254,7 +1335,65 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
     );
   }
 
+  if (checkItems) {
+    const passMark = Math.ceil(checkItems.length * 0.8);
+    const right = checkAnswers?.filter((a) => a.right).length ?? 0;
+    const passed = right >= passMark;
+    return (
+      <div className="main w-full max-w-[720px] mx-auto px-4 pt-4 md:pt-7 pb-28 flex flex-col gap-4">
+        <div className="flex items-center gap-3">
+          <button type="button" aria-label="Back to the lesson" onClick={() => setCheckItems(null)} className="ibtn shrink-0">
+            <ChevronLeft className="w-5 h-5" />
+          </button>
+          <div className="min-w-0">
+            <span className="eyebrow block">
+              Lesson {lecture.lectureNumber} · {passMark} of {checkItems.length} to pass
+            </span>
+            <h1 className="serif m-0 text-xl md:text-[28px] leading-tight text-[#1C1917] dark:text-[#F5F2EB]">
+              {lecture.isReview ? 'Part test' : 'Lesson check'}
+            </h1>
+          </div>
+        </div>
+        {checkAnswers === null ? (
+          <QuizRunner
+            key={checkRound}
+            items={checkItems}
+            showNepali={languageMode !== 'english-only'}
+            onAnswer={recordCheckMistake}
+            onDone={(answers) => {
+              setCheckAnswers(answers);
+              if (answers.filter((a) => a.right).length >= passMark) speechService.playCelebrationChime('milestone');
+            }}
+          />
+        ) : (
+          <QuizResult
+            answers={checkAnswers}
+            passMark={passMark}
+            title={passed ? 'You passed!' : 'Not yet'}
+            note={
+              passed
+                ? 'Anything you missed is saved in your mistake notebook.'
+                : `You need ${passMark} right. The ones you missed are saved in your mistake notebook. Look at them, then try again.`
+            }
+            onRetry={startLessonCheck}
+          >
+            {passed ? (
+              <button type="button" className="btn btn-p" onClick={finishWithCelebration}>
+                Finish lesson <ArrowRight className="w-4 h-4" />
+              </button>
+            ) : (
+              <button type="button" className="btn btn-g" onClick={() => { setCheckItems(null); goToModule(0); }}>
+                Go over the words
+              </button>
+            )}
+          </QuizResult>
+        )}
+      </div>
+    );
+  }
+
   if (showCompletionSummary) {
+    const nextLesson = allLectures.find((l) => l.lectureNumber === lecture.lectureNumber + 1);
     const totalQuestions =
       spellingQuizzes.length +
       grammarExercises.length +
@@ -1275,13 +1414,13 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
             <Award className="w-8 h-8" />
           </div>
           <p className="text-xs font-medium text-[#9E2A2B] dark:text-[#F87171] mb-2">
-            Lecture {String(lecture.lectureNumber).padStart(2, '0')} Completed
+            Lesson {lecture.lectureNumber} finished
           </p>
           <h2 className="text-2xl sm:text-3xl font-bold text-[#1C1917] dark:text-[#F5F2EB] mb-2">
             {lecture.title}
           </h2>
           <p className="text-sm sm:text-base text-[#57534E] dark:text-[#A8A29E] mb-8">
-            Great work! You have completed all five modules: 12 Core Words, Pronunciation, Audio Dictation & Spelling, Grammar Builder, and Real-Life Conversation Dialogue.
+            {lecture.canDo ? `Now you can ${lecture.canDo}` : 'You finished all five steps: vocabulary, speaking, spelling, grammar and dialogue.'}
           </p>
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 max-w-2xl mx-auto mb-8">
@@ -1331,6 +1470,12 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
               <RotateCcw className="w-4 h-4" />
               Review Modules Again
             </button>
+            {nextLesson && onSelectLecture && (
+              <button type="button" onClick={() => onSelectLecture(nextLesson.id, 0)} className="btn btn-p w-full sm:w-auto sm:order-last">
+                Next: lesson {nextLesson.lectureNumber}
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            )}
             <button
               onClick={onBackToDashboard}
               className="w-full sm:w-auto min-h-[44px] px-6 py-2.5 rounded-xl bg-[#9E2A2B] text-white text-sm font-medium hover:bg-[#872223] transition-colors flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
@@ -1344,8 +1489,7 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
     );
   }
 
-  const levelName =
-    lecture.level === 'C1' ? 'Advanced' : lecture.level === 'B2' ? 'Workplace' : 'Foundation';
+  const levelName = levelInfo(lecture.level).short;
 
   if (showIntroCover) {
     return (
@@ -1371,7 +1515,7 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
           </span>
           <div className="relative z-10">
             <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#9E2A2B] dark:text-[#F87171] mb-2">
-              LECTURE {String(lecture.lectureNumber).padStart(2, '0')} · {lecture.level} {levelName.toUpperCase()}
+              LESSON {lecture.lectureNumber} · {lecture.level} {levelName.toUpperCase()}
             </div>
             <h1 className="serif text-[28px] sm:text-[36px] font-bold leading-[1.15] text-[#1C1917] dark:text-[#F5F2EB] m-0">
               {lecture.title}
@@ -1396,6 +1540,51 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
           </div>
         </section>
 
+        {lecture.canDo && (
+          <section className="card paper !p-4 mb-4 flex items-start gap-3">
+            <span className="ico sm i-sage">
+              <CheckCircle2 className="w-[18px] h-[18px]" />
+            </span>
+            <p className="m-0 text-sm sm:text-[15px] text-[#1C1917] dark:text-[#F5F2EB] pt-1">
+              <strong>After this lesson you can</strong> {lecture.canDo}
+            </p>
+          </section>
+        )}
+
+        {warmUpItems.length > 0 && (
+          <div className="mb-4">
+            {warmUpState === 'offer' ? (
+              <section className="card sand !p-4 flex items-center gap-3">
+                <span className="ico sm i-ochre">
+                  <RefreshCw className="w-[18px] h-[18px]" />
+                </span>
+                <span className="flex-1 min-w-0 text-sm">
+                  <strong className="block text-[#1C1917] dark:text-[#F5F2EB]">Warm up first?</strong>
+                  <span className="muted">Five questions from your last lessons</span>
+                </span>
+                <button type="button" className="btn btn-g btn-sm" onClick={() => setWarmUpState('running')}>
+                  Start
+                </button>
+              </section>
+            ) : warmUpState === 'running' ? (
+              <QuizRunner
+                items={warmUpItems}
+                showNepali={languageMode !== 'english-only'}
+                doneLabel="Done"
+                onAnswer={recordCheckMistake}
+                onDone={(answers) => {
+                  setWarmUpAnswers(answers);
+                  setWarmUpState('done');
+                }}
+              />
+            ) : (
+              <section className="card sand !p-4 text-sm font-bold text-[#1C1917] dark:text-[#F5F2EB]">
+                Warm-up done: {warmUpAnswers.filter((a) => a.right).length} of {warmUpAnswers.length} right.
+              </section>
+            )}
+          </div>
+        )}
+
         {/* "You will learn to" Card */}
         <section className="rounded-[26px] bg-white dark:bg-[#1F1C18] border border-[#E7E0D6] dark:border-[#2E2924] p-6 sm:p-7 mb-6 space-y-4">
           <h2 className="serif text-lg sm:text-xl font-bold text-[#1C1917] dark:text-[#F5F2EB] m-0">
@@ -1406,25 +1595,25 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
               {
                 tone: 'bg-[#F8E7E3] text-[#9E2A2B] dark:bg-[#9E2A2B]/20 dark:text-[#F87171]',
                 Icon: Volume2,
-                text: `Spot silent letters in ${allStepOneWords.length} everyday words (${allStepOneWords
+                text: `Say and understand ${lecture.moduleA_vocabulary.length} words: ${lecture.moduleA_vocabulary
                   .slice(0, 4)
-                  .map((w) => w.word.toLowerCase())
-                  .join(', ')})`,
+                  .map((w) => (w.word === 'I' ? 'I' : w.word.toLowerCase()))
+                  .join(', ')}…`,
               },
               {
                 tone: 'bg-[#F6ECD9] text-[#A36316] dark:bg-amber-950/40 dark:text-amber-300',
                 Icon: PenTool,
-                text: 'Know when to drop or keep the silent -e when adding endings',
+                text: isFirstOriginal ? 'Know when to drop or keep the silent -e' : `Spell with this rule: ${lecture.moduleC_spelling.ruleTitle}`,
               },
               {
                 tone: 'bg-[#E2EFE8] text-[#2D6A4F] dark:bg-emerald-950/40 dark:text-emerald-300',
                 Icon: Shuffle,
-                text: 'Move from Nepali S-O-V to natural English S-V-O word order',
+                text: `Use this grammar: ${lecture.moduleD_grammar.topicTitle}`,
               },
               {
                 tone: 'bg-[#F8E7E3] text-[#9E2A2B] dark:bg-[#9E2A2B]/20 dark:text-[#F87171]',
                 Icon: MessageSquare,
-                text: 'Hold a short clinic conversation using what you learned',
+                text: `Take part in a real conversation: ${lecture.moduleE_dialogue?.title || 'the dialogue'}`,
               },
             ].map((goal, idx) => {
               const GoalIcon = goal.Icon;
@@ -1448,10 +1637,10 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
           className="w-full min-h-[54px] rounded-2xl bg-[#9E2A2B] hover:bg-[#872223] text-white font-semibold text-base flex items-center justify-center gap-2.5 shadow-sm transition-colors"
         >
           <Play className="w-4 h-4 fill-current" />
-          <span>Start lecture</span>
+          <span>Start lesson</span>
         </button>
         <div className="mt-3 text-center text-xs text-[#6E685F] dark:text-[#A8A29E]">
-          ↓ Available offline
+          Works offline
         </div>
       </div>
     );
@@ -1480,7 +1669,7 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
               </button>
               <div className="flex-1 min-w-0">
                 <div className="text-[11px] font-bold tracking-[0.1em] uppercase text-[#9E2A2B] dark:text-[#F87171] truncate">
-                  LECTURE {String(lecture.lectureNumber).padStart(2, '0')} · {lecture.level} {levelName.toUpperCase()}
+                  LESSON {lecture.lectureNumber} · {lecture.level} {levelName.toUpperCase()}
                   {isCompleted && <span className="text-[#2D6A4F] dark:text-emerald-400"> · COMPLETED</span>}
                 </div>
                 <h1 className="serif m-0 text-[18px] md:text-[26px] font-bold leading-[1.18] text-[#1C1917] dark:text-[#F5F2EB] truncate">
@@ -1733,7 +1922,7 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
 
       {/* Main Layout: Step Content + 330px Sticky Right Rail on XL screens */}
       <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_330px] xl:gap-7 xl:items-start">
-      <div className="min-w-0">
+      <div className="min-w-0 flex flex-col">
       {/* ===================================================================== */}
       {/* MODULE A (STEP 1): SWIPEABLE VOCABULARY & PHONICS FLASHCARD           */}
       {/* ===================================================================== */}
@@ -1764,7 +1953,7 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
                 Vocabulary &amp; phonics
               </h2>
               <span className="text-xs font-medium text-[#6E685F] dark:text-[#A8A29E]">
-                Step 1 of 5
+                {lecture.lectureNumber}.1
               </span>
             </div>
 
@@ -2008,7 +2197,7 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
                     Section word bank
                   </h3>
                   <p className="text-xs text-[#6E685F] dark:text-[#A8A29E] m-0 mt-0.5">
-                    Tap any word to jump to its card · {totalWords} words in this lecture
+                    Tap any word to jump to its card · {lecture.moduleA_vocabulary.length} words in this lesson{showMoreWords ? `, ${sectionBankWords.length} extra` : ''}
                   </p>
                 </div>
                 <span className="px-3 py-1 rounded-full bg-[#E2EFE8] dark:bg-emerald-950/50 text-[#1F5C3D] dark:text-emerald-300 text-xs font-bold shrink-0">
@@ -2040,6 +2229,22 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
                 })}
               </div>
 
+              {sectionBankWords.length > 0 && (
+                <button
+                  type="button"
+                  aria-pressed={showMoreWords}
+                  onClick={() => {
+                    setShowMoreWords((v) => !v);
+                    setCurrentVocabIdx(0);
+                    setVisibleVocabCount(showMoreWords ? 12 : 24);
+                  }}
+                  className="btn btn-g btn-sm mr-2"
+                >
+                  <Layers className="w-4 h-4" />
+                  {showMoreWords ? 'Only this lesson’s words' : `More words (${sectionBankWords.length})`}
+                </button>
+              )}
+
               {visibleVocabCount < totalWords && (
                 <button
                   type="button"
@@ -2058,6 +2263,17 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
       {/* ===================================================================== */}
       {/* MODULE B (STEP 2): SWIPEABLE PRONUNCIATION LAB & VOICE CHECK          */}
       {/* ===================================================================== */}
+      {activeModule === 1 && ((lecture.soundSymbols?.length || 0) > 0 || lecture.phoneticsUnit) && (
+        <div className="flex flex-col gap-4 mb-5">
+          {lecture.soundSymbols && lecture.soundSymbols.length > 0 && <LessonSoundCards key={lecture.id} symbols={lecture.soundSymbols} />}
+          {lecture.phoneticsUnit && onOpenPhonetics && <PhoneticsLink unit={lecture.phoneticsUnit} onOpen={onOpenPhonetics} />}
+        </div>
+      )}
+      {activeModule === 2 && lecture.readWords && lecture.readWords.length > 0 && (
+        <div className="mb-5">
+          <SoundItOut key={lecture.id} words={lecture.readWords} />
+        </div>
+      )}
       {activeModule === 1 && (() => {
         const pronList = lecture.moduleB_pronunciation;
         const totalPron = pronList.length;
@@ -2084,7 +2300,7 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
                 Pronunciation lab
               </h2>
               <span className="text-xs font-medium text-[#6E685F] dark:text-[#A8A29E]">
-                Step 2 of 5
+                {lecture.lectureNumber}.2
               </span>
             </div>
 
@@ -2361,7 +2577,7 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
                         const phonetic = item.simplifiedPhonetic.toLowerCase();
                         if (!cleaned) return;
                         if (cleaned === target || cleaned === phonetic) {
-                          setVoiceSelfCheckResult(`✓ Great! "${item.word}" sounds like "${item.simplifiedPhonetic}" with silent letters muted.`);
+                          setVoiceSelfCheckResult(`✓ Great! "${item.word}" sounds like "${item.simplifiedPhonetic}".`);
                         } else {
                           setVoiceSelfCheckResult(`Tip: Aim for "${item.simplifiedPhonetic}" (${item.ipa}) — avoid "${item.commonMispronunciation}".`);
                         }
@@ -2462,7 +2678,7 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
         const dictationAccuracyPct =
           attemptedDictCount > 0
             ? Math.round((dictationCorrectCount / attemptedDictCount) * 100)
-            : 75;
+            : null;
 
         return (
           <div className="space-y-5 animate-fade-up">
@@ -2472,7 +2688,7 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
                 Spelling &amp; dictation
               </h2>
               <span className="text-xs font-medium text-[#6E685F] dark:text-[#A8A29E]">
-                Step 3 of 5
+                {lecture.lectureNumber}.3
               </span>
             </div>
 
@@ -2483,15 +2699,36 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
                   SPELLING RULE
                 </div>
                 <h3 className="serif text-xl sm:text-2xl font-bold text-[#1C1917] dark:text-[#F5F2EB] m-0 mt-1">
-                  The silent “-e” drop vs keep rule
+                  {isFirstOriginal ? 'The silent “-e” drop vs keep rule' : lecture.moduleC_spelling.ruleTitle}
                 </h3>
                 {languageMode !== 'english-only' && (
                   <p className="font-nepali text-xs sm:text-sm text-[#6E685F] dark:text-[#A8A29E] m-0 mt-1">
-                    स्वर (-ing/-ed) थप्दा अन्तिमको मौन “-e” हट्छ; व्यञ्जन (-ly/-ful/-less) थप्दा रहन्छ।
+                    {isFirstOriginal
+                      ? 'स्वर (-ing/-ed) थप्दा अन्तिमको मौन “-e” हट्छ; व्यञ्जन (-ly/-ful/-less) थप्दा रहन्छ।'
+                      : lecture.moduleC_spelling.nepaliExplanation}
                   </p>
                 )}
               </div>
 
+              {!isFirstOriginal && (
+                <div className="rounded-2xl bg-white dark:bg-[#1A1714] border border-[#E7E0D6] dark:border-[#2E2924] p-4">
+                  <div className="font-ipa text-sm sm:text-base font-bold text-[#9E2A2B] dark:text-[#F87171]">
+                    {lecture.moduleC_spelling.formula}
+                  </div>
+                  <div className="flex flex-wrap gap-2 mt-3">
+                    {lecture.moduleC_spelling.examples.map((ex, i) => {
+                      const right = ex.correctSpelling || ex.resultWord || ex.baseWord;
+                      return (
+                        <button key={i} type="button" onClick={() => handleSpeak(right, `rule-${i}`, preferredSpeechRate)} className="pill">
+                          <Volume2 className="w-3.5 h-3.5" />
+                          {right}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+              {isFirstOriginal && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div className="rounded-2xl bg-white dark:bg-[#1A1714] border border-[#E7E0D6] dark:border-[#2E2924] p-4 space-y-1.5">
                   <div className="text-[11px] font-extrabold uppercase tracking-[0.08em] text-[#9E2A2B] dark:text-[#F87171]">
@@ -2517,6 +2754,7 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
                   </div>
                 </div>
               </div>
+              )}
             </section>
 
             {/* 2-Column Split Grid: Left = Audio Dictation Bee | Right = Quizzes + Pattern Bank + Common Slips */}
@@ -2604,7 +2842,7 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
                   {/* Clue Banner */}
                   <div className="p-3.5 rounded-2xl bg-[#F6F2E9] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] text-xs sm:text-sm text-[#57534E] dark:text-[#A8A29E]">
                     <span>
-                      Clue: <strong>{currentDictationWord.word.length} letters</strong> · has a silent letter
+                      Clue: <strong>{currentDictationWord.word.length} letters</strong>{currentDictationWord.segments?.some((x) => x.silent) ? ' · has a silent letter' : ''}
                     </span>
                     {dictationShowHint && (
                       <span className="ml-2 font-ipa font-bold text-[#9E2A2B] dark:text-[#F87171]">
@@ -2789,6 +3027,7 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
                 )}
 
                 {/* 2. Silent-letter Pattern Bank Card */}
+                {(isOriginalLecture || lecture.phoneticsUnit === 9) && (
                 <section className="card p-5 sm:p-6 space-y-3.5">
                   <div className="flex items-baseline justify-between gap-2">
                     <h3 className="serif text-lg font-bold text-[#1C1917] dark:text-[#F5F2EB] m-0">
@@ -2848,6 +3087,7 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
                     </div>
                   )}
                 </section>
+                )}
 
                 {/* 3. Common Slips for Nepali Speakers Card */}
                 <section className="card p-5 sm:p-6 space-y-3">
@@ -2894,7 +3134,7 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
                   </div>
                 </div>
                 <span className="serif text-2xl sm:text-3xl font-bold text-[#1F5C3D] dark:text-emerald-400">
-                  {dictationAccuracyPct}%
+                  {dictationAccuracyPct === null ? '—' : `${dictationAccuracyPct}%`}
                 </span>
               </div>
 
@@ -2956,7 +3196,36 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
           () => setCurrentGrammarQuizIdx((i) => Math.max(0, i - 1))
         );
 
-        const SPOT_ERRORS = [
+        // The verb-last order a Nepali speaker may use: English words in Nepali order
+        const nepaliOrder = (comp: (typeof comps)[number]) => {
+          const full = comp.nepaliFullSentence || comp.nepaliSentence || '';
+          return [...comp.tokens].sort((a, b) => full.indexOf(a.nepaliText) - full.indexOf(b.nepaliText));
+        };
+        const wrongOrder = (comp: (typeof comps)[number]) => {
+          const mark = /[?!.]$/.exec(comp.englishFullSentence || '')?.[0] || '.';
+          const text = nepaliOrder(comp)
+            .map((t) => t.englishText)
+            .join(' ')
+            .replace(/\b(She|He|We|They|You|It|My|Your|Our|The|This|That|There|Are|Is|Do|Does|Did|Can|What|Where|When|Who|How|Why|If|A|An)\b/g, (w) => w.toLowerCase());
+          return `${text.charAt(0).toUpperCase()}${text.slice(1)}${mark}`;
+        };
+        const generatedSpots = comps.flatMap((comp, i) => {
+          const right = comp.englishFullSentence || '';
+          const wrong = wrongOrder(comp);
+          const other = comps[(i + 1) % comps.length]?.englishFullSentence || '';
+          if (!right || wrong.toLowerCase() === right.toLowerCase() || !other || other === right) return [];
+          return [
+            {
+              id: `se-${lecture.id}-${i}`,
+              prompt: 'Which sentence has the words in the wrong order?',
+              options: i % 2 === 0 ? [right, wrong, other] : [other, right, wrong],
+              correctAnswer: wrong,
+              explanation: `This follows Nepali word order. In English we say: “${right}”`,
+            },
+          ];
+        });
+
+        const SPOT_ERRORS = !isFirstOriginal ? generatedSpots : [
           {
             id: 'se-1',
             prompt: 'Which sentence has a word-order mistake?',
@@ -2996,7 +3265,7 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
         ];
 
         const totalSpot = SPOT_ERRORS.length;
-        const safeSpotIdx = Math.min(Math.max(0, currentSpotErrorIdx), totalSpot - 1);
+        const safeSpotIdx = Math.min(Math.max(0, currentSpotErrorIdx), Math.max(0, totalSpot - 1));
         const activeSpot = SPOT_ERRORS[safeSpotIdx];
 
         const spotSwipe = makeSwipeHandlers(
@@ -3012,7 +3281,7 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
                 Grammar &amp; syntax
               </h2>
               <span className="text-xs font-medium text-[#6E685F] dark:text-[#A8A29E]">
-                Step 4 of 5
+                {lecture.lectureNumber}.4
               </span>
             </div>
 
@@ -3023,10 +3292,10 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
                 {/* 1. ENGLISH SVO VS NEPALI SOV Card */}
                 <section className="card p-5 sm:p-6 space-y-4">
                   <div className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-[#9E2A2B] dark:text-[#F87171]">
-                    ENGLISH SVO VS NEPALI SOV
+                    {isFirstOriginal ? 'ENGLISH SVO VS NEPALI SOV' : 'THE IDEA'}
                   </div>
                   <h3 className="serif text-xl sm:text-2xl font-bold leading-snug text-[#1C1917] dark:text-[#F5F2EB] m-0">
-                    Verb comes right after the subject; manner adverbs go last
+                    {isFirstOriginal ? 'Verb comes right after the subject; manner adverbs go last' : lecture.moduleD_grammar.topicTitle}
                   </h3>
 
                   {languageMode !== 'english-only' && (
@@ -3047,11 +3316,11 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
                   )}
 
                   <ul className="space-y-2.5 pt-1 m-0 list-none p-0">
-                    {[
+                    {(!isFirstOriginal ? lecture.grammarPoints || lecture.moduleD_grammar.keyTakeawaysNepali : [
                       'English puts the verb immediately after the subject (S → V → O).',
                       'Manner adverbs (calmly, carefully) go after the object — never between verb and object.',
                       'Time expressions go either at the very end or at the very beginning.',
-                    ].map((pt, idx) => (
+                    ]).map((pt, idx) => (
                       <li key={idx} className="flex items-start gap-2.5 text-xs sm:text-sm text-[#1C1917] dark:text-[#F5F2EB]">
                         <span className="w-5 h-5 rounded-full bg-[#E2EFE8] dark:bg-emerald-950/60 text-[#1F5C3D] dark:text-emerald-300 flex items-center justify-center shrink-0 mt-0.5">
                           <Check className="w-3 h-3" strokeWidth={3} />
@@ -3070,12 +3339,12 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
                         Sentence structure mapper
                       </h3>
                       <p className="text-xs text-[#6E685F] dark:text-[#A8A29E] m-0 mt-0.5">
-                        Watch how the verb jumps forward when moving from Nepali to English
+                        Compare the order of the words in Nepali and in English
                       </p>
                     </div>
 
                     {/* Segmented Toggle: Action + object | + Manner adverb */}
-                    <div className="grid grid-cols-2 p-1 rounded-full bg-[#F5F1E8] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924]">
+                    <div className={`${comps.length > 1 ? 'grid' : 'hidden'} grid-cols-2 p-1 rounded-full bg-[#F5F1E8] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924]`}>
                       <button
                         type="button"
                         onClick={() => setMapperMode('action')}
@@ -3085,7 +3354,7 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
                             : 'text-[#6E685F] dark:text-[#A8A29E]'
                         }`}
                       >
-                        Action + object
+                        {isFirstOriginal ? 'Action + object' : 'Example 1'}
                       </button>
                       <button
                         type="button"
@@ -3096,17 +3365,17 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
                             : 'text-[#6E685F] dark:text-[#A8A29E]'
                         }`}
                       >
-                        + Manner adverb
+                        {isFirstOriginal ? '+ Manner adverb' : 'Example 2'}
                       </button>
                     </div>
 
                     {/* NEPALI · SOV Blocks */}
                     <div className="p-4 rounded-2xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] space-y-2.5">
                       <div className="text-[10px] font-extrabold uppercase tracking-[0.1em] text-[#8C857B]">
-                        NEPALI · SOV
+                        NEPALI ORDER
                       </div>
                       <div className="flex flex-wrap gap-2">
-                        {activeComp.tokens.map((tok, idx) => {
+                        {nepaliOrder(activeComp).map((tok, idx) => {
                           const style = ROLE_STYLES[tok.role] || ROLE_STYLES.Modifier;
                           return (
                             <div
@@ -3129,14 +3398,14 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
                     <div className="flex justify-center -my-1">
                       <span className="px-3.5 py-1 rounded-full bg-[#FAF0DC] dark:bg-amber-950/50 border border-[#EED9B3] dark:border-amber-800 text-[10px] font-extrabold uppercase tracking-[0.1em] text-[#8C5313] dark:text-amber-300 inline-flex items-center gap-1.5">
                         <Shuffle className="w-3 h-3" />
-                        <span>VERB MOVES UP</span>
+                        <span>{isFirstOriginal ? 'VERB MOVES UP' : 'ORDER CHANGES'}</span>
                       </span>
                     </div>
 
                     {/* ENGLISH · SVO Blocks */}
                     <div className="p-4 rounded-2xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] space-y-2.5">
                       <div className="text-[10px] font-extrabold uppercase tracking-[0.1em] text-[#8C857B]">
-                        ENGLISH · SVO
+                        ENGLISH ORDER
                       </div>
                       <div className="flex flex-wrap gap-2">
                         {activeComp.tokens.map((tok, idx) => {
@@ -3177,6 +3446,7 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
                 )}
 
                 {/* 3. Where does the adverb go? Card */}
+                {isFirstOriginal && (
                 <section className="card p-5 sm:p-6 space-y-3.5">
                   <div>
                     <h3 className="serif text-lg font-bold text-[#1C1917] dark:text-[#F5F2EB] m-0">
@@ -3226,8 +3496,10 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
                     ))}
                   </div>
                 </section>
+                )}
 
                 {/* 4. Nepali vs English at a glance Card */}
+                {isOriginalLecture && (
                 <section className="card p-5 sm:p-6 space-y-3">
                   <h3 className="serif text-lg font-bold text-[#1C1917] dark:text-[#F5F2EB] m-0">
                     Nepali vs English at a glance
@@ -3258,6 +3530,7 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
                     ))}
                   </div>
                 </section>
+                )}
               </div>
 
               {/* RIGHT COLUMN */}
@@ -3270,7 +3543,7 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
                         Sentence builder
                       </h3>
                       <p className="text-xs text-[#6E685F] dark:text-[#A8A29E] m-0 mt-0.5">
-                        Tap the tiles in English S-V-O order to translate the Nepali prompt
+                        Tap the tiles in English order to say the Nepali sentence
                       </p>
                     </div>
 
@@ -3564,6 +3837,11 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
       {/* ===================================================================== */}
       {/* MODULE E (STEP 5): REAL-LIFE DIALOGUE (2-COLUMN SPLIT LAYOUT)         */}
       {/* ===================================================================== */}
+      {activeModule === 4 && lecture.readWrite && (
+        <div className="mt-5 order-last">
+          <ReadAndWrite key={lecture.id} {...lecture.readWrite} />
+        </div>
+      )}
       {activeModule === 4 && (() => {
         const dlg = lecture.moduleE_dialogue;
         const lines = dlg?.lines || [];
@@ -3579,33 +3857,22 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
           () => setCurrentDialogueQuizIdx((i) => Math.max(0, i - 1))
         );
 
-        const KEY_PHRASES = [
-          {
-            id: 'kp-1',
-            en: 'Nothing looks broken',
-            np: 'केही भाँचिएको देखिँदैन',
-          },
-          {
-            id: 'kp-2',
-            en: 'Without a doubt',
-            np: 'निःसन्देह / पक्कै पनि',
-          },
-          {
-            id: 'kp-3',
-            en: 'Take a calm breath',
-            np: 'शान्त सास फेर्नुहोस्',
-          },
-          {
-            id: 'kp-4',
-            en: 'Wrap it gently',
-            np: 'यसलाई बिस्तारै बाँध्नुहोस्',
-          },
-          {
-            id: 'kp-5',
-            en: 'Sign at the reception desk',
-            np: 'रिसेप्सनमा हस्ताक्षर गर्नुहोस्',
-          },
-        ];
+        const KEY_PHRASES = isFirstOriginal
+          ? [
+              { id: 'kp-1', en: 'Nothing looks broken', np: 'केही भाँचिएको देखिँदैन' },
+              { id: 'kp-2', en: 'Without a doubt', np: 'निःसन्देह / पक्कै पनि' },
+              { id: 'kp-3', en: 'Take a calm breath', np: 'शान्त सास फेर्नुहोस्' },
+              { id: 'kp-4', en: 'Wrap it gently', np: 'यसलाई बिस्तारै बाँध्नुहोस्' },
+              { id: 'kp-5', en: 'Sign at the reception desk', np: 'रिसेप्सनमा हस्ताक्षर गर्नुहोस्' },
+            ]
+          : [...lines]
+              .sort((a, b) => a.english.length - b.english.length)
+              .slice(0, 4)
+              .map((l, i) => ({ id: `${lecture.id}-kp-${i}`, en: l.english, np: l.nepali }));
+
+        // One line to practise: a full line with a word from this lesson in it
+        const practiceLine =
+          lines.find((l) => l.highlightedWords.length > 0 && l.english.length > 18 && l.english.length < 90) || lines[0];
 
         const savedPhraseCount = Object.values(savedPhraseIds).filter(Boolean).length;
 
@@ -3641,7 +3908,7 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
                 Real-life dialogue
               </h2>
               <span className="text-xs font-medium text-[#6E685F] dark:text-[#A8A29E]">
-                Step 5 of 5
+                {lecture.lectureNumber}.5
               </span>
             </div>
 
@@ -3653,7 +3920,7 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
                 <section className="rounded-[24px] bg-[#1C1917] text-[#F5F2EB] p-5 sm:p-6 space-y-4">
                   <div>
                     <div className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-[#E9C77B]">
-                      SCENE · CLINIC VISIT
+                      SCENE{!isFirstOriginal && dlg?.setting ? ` · ${dlg.setting}` : isFirstOriginal ? ' · CLINIC VISIT' : ''}
                     </div>
                     <h3 className="serif text-xl sm:text-2xl font-bold text-[#F5F2EB] m-0 mt-1">
                       {dlg?.title || 'At the community clinic'}
@@ -3765,6 +4032,19 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
 
                   <button
                     type="button"
+                    aria-pressed={hideDialogueText}
+                    onClick={() => {
+                      setHideDialogueText((v) => !v);
+                      setShowSceneWords({});
+                    }}
+                    className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-[#1C1917] dark:text-[#F5F2EB]"
+                  >
+                    {hideDialogueText ? <EyeOff className="w-4 h-4 crim" /> : <Ear className="w-4 h-4 crim" />}
+                    {hideDialogueText ? 'Show all text' : 'Listen without text'}
+                  </button>
+
+                  <button
+                    type="button"
                     onClick={() =>
                       setRolePlaySpeaker((prev) => (prev === 'B' ? 'off' : 'B'))
                     }
@@ -3824,14 +4104,20 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
                           }`}
                         >
                           <div className="text-[10px] font-extrabold uppercase tracking-[0.1em] text-[#8C857B]">
-                            {line.speaker.toUpperCase()} · {line.role.toUpperCase()}
+                            {line.speaker.toUpperCase()}{line.role ? ` · ${line.role.toUpperCase()}` : ''}
                           </div>
 
                           <p className="text-sm sm:text-[15px] text-[#1C1917] dark:text-[#F5F2EB] leading-relaxed m-0">
-                            {renderHighlightedDialogueText(line.english, line.highlightedWords)}
+                            {hideDialogueText && !showSceneWords[idx] ? (
+                              <button type="button" onClick={() => setShowSceneWords((prev) => ({ ...prev, [idx]: true }))} className="crim font-bold underline underline-offset-4">
+                                Show the words
+                              </button>
+                            ) : (
+                              renderHighlightedDialogueText(line.english, line.highlightedWords)
+                            )}
                           </p>
 
-                          {showDialogueNepali && (
+                          {showDialogueNepali && !(hideDialogueText && !showSceneWords[idx]) && (
                             <p className="font-nepali text-xs sm:text-sm text-[#6E685F] dark:text-[#A8A29E] m-0">
                               {line.nepali}
                             </p>
@@ -4035,6 +4321,7 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
                 </section>
 
                 {/* 3. Say it like the doctor Card */}
+                {isFirstOriginal ? (
                 <section className="card p-5 sm:p-6 space-y-3.5">
                   <div>
                     <h3 className="serif text-lg font-bold text-[#1C1917] dark:text-[#F5F2EB] m-0">
@@ -4087,6 +4374,25 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
                     </div>
                   </div>
                 </section>
+                ) : practiceLine ? (
+                  <section className="card p-5 sm:p-6 space-y-3.5">
+                    <div>
+                      <h3 className="serif text-lg font-bold text-[#1C1917] dark:text-[#F5F2EB] m-0">Say it like {practiceLine.speaker}</h3>
+                      <p className="text-xs text-[#6E685F] dark:text-[#A8A29E] m-0 mt-0.5">Listen, then copy the rhythm. The marked words are strong.</p>
+                    </div>
+                    <div className="p-4 rounded-2xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] flex items-center gap-3">
+                      <p className="flex-1 serif text-base sm:text-lg text-[#1C1917] dark:text-[#F5F2EB] leading-relaxed m-0">
+                        “{renderHighlightedDialogueText(practiceLine.english, practiceLine.highlightedWords)}”
+                      </p>
+                      <button type="button" aria-label="Listen to the line" onClick={() => handleSpeak(practiceLine.english, 'line-practice', 0.85)} className="ico sm i-ink">
+                        <Volume2 className="w-4 h-4" />
+                      </button>
+                      <button type="button" aria-label="Say the line" onClick={() => handleDialogueLineMicPractice(lines.indexOf(practiceLine), practiceLine.english)} className="w-10 h-10 shrink-0 rounded-full bg-[#9E2A2B] text-white flex items-center justify-center">
+                        <Mic className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </section>
+                ) : null}
               </div>
             </div>
           </div>
@@ -4252,13 +4558,13 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
           <div className="flex flex-col gap-1.5 text-xs leading-relaxed text-[#C9C1B4]">
             <span>
               <strong className="text-[#F5F2EB]">{allStepOneWords.length} words</strong> ·{' '}
-              {allStepOneWords.slice(0, 5).map((v) => v.word.toLowerCase()).join(', ')}…
+              {allStepOneWords.slice(0, 5).map((v) => (v.word === 'I' ? 'I' : v.word.toLowerCase())).join(', ')}…
             </span>
             <span>
-              <strong className="text-[#F5F2EB]">Spelling</strong> · Drop -e before vowels, keep before consonants
+              <strong className="text-[#F5F2EB]">Spelling</strong> · {isFirstOriginal ? 'Drop -e before vowels, keep before consonants' : lecture.moduleC_spelling.ruleTitle}
             </span>
             <span>
-              <strong className="text-[#F5F2EB]">Grammar</strong> · English S-V-O + manner adverb at the end
+              <strong className="text-[#F5F2EB]">Grammar</strong> · {isFirstOriginal ? 'English S-V-O + manner adverb at the end' : lecture.moduleD_grammar.topicTitle}
             </span>
             <span>
               <strong className="text-[#F5F2EB]">Your notes</strong> · {scratchpadDraft.trim() ? 'included' : 'none yet'}
@@ -4341,16 +4647,13 @@ export const LecturePlayer: React.FC<LecturePlayerProps> = ({
             <button
               type="button"
               onClick={() => {
-                speechService.playCelebrationChime();
-                toast.success(`Lecture ${String(lecture.lectureNumber).padStart(2, '0')} Completed!`, {
-                  description: 'Your progress and quiz scores have been saved.',
-                });
-                handleFinishLecture();
+                if (isCompleted) finishWithCelebration();
+                else startLessonCheck();
               }}
               className="min-h-[44px] px-5 py-2 rounded-full bg-[#9E2A2B] hover:bg-[#872223] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 shadow-xs transition-colors"
             >
               <Check className="w-4 h-4" />
-              <span>Finish lecture</span>
+              <span>{isCompleted ? 'Finish lesson' : lecture.isReview ? 'Part test' : 'Lesson check'}</span>
             </button>
           )}
         </div>
