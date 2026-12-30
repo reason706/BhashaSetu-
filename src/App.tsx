@@ -3450,7 +3450,7 @@ export default function App() {
                         <div className="flex justify-between items-center gap-2">
                           <span id="home-spotlight" className="eyebrow inline-flex gap-1.5 items-center">
                             <Lightbulb className="w-3.5 h-3.5" />
-                            Silent-letter spotlight
+                            Word spotlight
                           </span>
                           <span className="muted text-xs">
                             {(srsQuickIdx % dueSRSWords.length) + 1}/{dueSRSWords.length}
