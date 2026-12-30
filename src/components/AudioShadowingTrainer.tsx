@@ -1314,7 +1314,7 @@ export const AudioShadowingTrainer: React.FC<AudioShadowingTrainerProps> = ({
                 : 'bg-white dark:bg-[#1F1C18] border-[#E7E0D6] dark:border-[#2E2924]'
             }`}
           >
-            All 12 Lecture Dialogues
+            All lesson dialogues
           </button>
         </div>
 

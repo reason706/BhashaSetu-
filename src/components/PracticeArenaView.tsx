@@ -207,6 +207,9 @@ interface PracticeArenaViewProps {
   onRecordExamResult?: (result: Omit<ExamSimulationRecord, 'id' | 'completedAt'>) => void;
   onOpenLecture?: (lectureId: string) => void;
   onOpenDailyChallenge: () => void;
+  onOpenPhonetics?: () => void;
+  /** Words due for review today */
+  dueWordCount?: number;
 }
 
 // ============================================================================
@@ -1516,6 +1519,8 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
   onRecordExamResult,
   onOpenLecture,
   onOpenDailyChallenge,
+  onOpenPhonetics,
+  dueWordCount = 0,
 }) => {
   const [activeTool, setActiveTool] = useState<ArenaToolTab | null>(initialToolTab ?? null);
   const [arenaCategoryFilter, setArenaCategoryFilter] = useState<
@@ -2518,7 +2523,10 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
     {
       id: 'srs-review',
       title: 'Spaced repetition review',
-      description: 'Eight words are ready for a quick revisit.',
+      description:
+        dueWordCount > 0
+          ? `${dueWordCount} ${dueWordCount === 1 ? 'word is' : 'words are'} ready for a quick revisit.`
+          : 'Go back over words you have met.',
       category: 'vocabulary',
       icon: <RotateCcw className="w-4 h-4" />,
       quickRound: {
@@ -2825,7 +2833,50 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
         </div>
 
         {/* .ar-grid */}
-        {filteredCoreActivities.length > 0 && (
+        {filteredCoreActivities.length > 0 && arenaCategoryFilter === 'all' && !arenaQuery && (
+          <div className="flex flex-col gap-6 md:gap-8">
+            {onOpenPhonetics && (
+              <button
+                type="button"
+                onClick={onOpenPhonetics}
+                className="card hov w-full !p-4 md:!p-5 flex items-center gap-4 text-left"
+              >
+                <span className="mono w-12 h-12 md:w-14 md:h-14 shrink-0 rounded-2xl bg-[#2D6A4F] text-white flex items-center justify-center text-[22px]" aria-hidden="true">
+                  æ
+                </span>
+                <span className="flex-1 min-w-0">
+                  <span className="serif block text-[17px] md:text-lg leading-tight text-[#1C1917] dark:text-[#F5F2EB]">Practise the 44 sounds</span>
+                  <span className="muted block text-xs md:text-[13px] mt-1">Ear training, reading symbols and your weak sounds are in Phonetics.</span>
+                </span>
+                <ChevronRight className="w-5 h-5 shrink-0 crim" aria-hidden="true" />
+              </button>
+            )}
+            {(
+              [
+                { id: 'speaking', title: 'Train your ear and voice', sub: 'Accent, rhythm and real talk' },
+                { id: 'vocabulary', title: 'Grow your words', sub: 'Silent letters, spelling and meaning' },
+                { id: 'grammar', title: 'Fix your sentences', sub: 'From Nepali order to English order' },
+              ] as const
+            ).map((group) => {
+              const acts = filteredCoreActivities.filter((a) => a.category === group.id);
+              if (acts.length === 0) return null;
+              return (
+                <section key={group.id} className="flex flex-col gap-3" aria-labelledby={`ar-${group.id}`}>
+                  <div className="flex flex-wrap items-baseline gap-x-3">
+                    <h2 id={`ar-${group.id}`} className="serif h2 !text-xl m-0 text-[#1C1917] dark:text-[#F5F2EB]">
+                      {group.title}
+                    </h2>
+                    <span className="muted text-xs">{group.sub}</span>
+                  </div>
+                  <div className={`grid grid-cols-1 md:grid-cols-2 ${acts.length % 4 === 0 || acts.length > 6 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'} gap-0 md:gap-3 bg-white dark:bg-[#1A1714] md:bg-transparent md:dark:bg-transparent border border-[#E6E0D4] dark:border-[#2E2924] md:border-0 rounded-[18px] md:rounded-none overflow-hidden md:overflow-visible`}>
+                    {acts.map((act) => renderArenaActivityCard(act))}
+                  </div>
+                </section>
+              );
+            })}
+          </div>
+        )}
+        {filteredCoreActivities.length > 0 && (arenaCategoryFilter !== 'all' || !!arenaQuery) && (
           <div className="grid grid-cols-1 md:grid-cols-[repeat(auto-fill,minmax(270px,1fr))] gap-0 md:gap-3 bg-white dark:bg-[#1A1714] md:bg-transparent md:dark:bg-transparent border border-[#E6E0D4] dark:border-[#2E2924] md:border-0 rounded-[18px] md:rounded-none overflow-hidden md:overflow-visible">
             {filteredCoreActivities.map((act) => renderArenaActivityCard(act))}
           </div>
@@ -5416,7 +5467,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                   }
                   className="min-h-[42px] px-3.5 py-2 rounded-xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] text-xs font-semibold"
                 >
-                  <option value="ALL">All 12 Lectures ({curatedVocabularyList.length} Words)</option>
+                  <option value="ALL">All lessons ({curatedVocabularyList.length} Words)</option>
                   {lectures.slice(0, 12).map((l) => (
                     <option key={l.id} value={l.lectureNumber}>
                       Lecture {String(l.lectureNumber).padStart(2, '0')} · {l.level} ({l.category})

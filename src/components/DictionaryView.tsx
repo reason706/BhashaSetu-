@@ -1109,12 +1109,12 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
     const base: SelectSheetOption[] = [
       {
         value: 'ALL',
-        label: 'All 12 Curriculum Sections',
+        label: 'All lessons',
         sublabel: `Complete lexicon (${allWords.length.toLocaleString()} words)`,
-        badge: '12 banks',
+        badge: `${lectures.length} lessons`,
       },
     ];
-    for (const lec of lectures.slice(0, 12)) {
+    for (const lec of lectures) {
       const count = lectureWordCounts[lec.lectureNumber] || 0;
       base.push({
         value: String(lec.lectureNumber),

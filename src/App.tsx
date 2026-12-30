@@ -1,6 +1,8 @@
 import { PlacementTestModal } from './components/learn/PlacementTestModal';
 import { SOUNDS } from './data/phonetics/sounds';
 import { PHONETICS_LESSONS } from './data/phonetics/units';
+import { SoundStrip } from './components/learn/SoundMap';
+import { ownName } from './utils/displayName';
 import { soundStatus } from './services/phoneticsProgress';
 import { PhoneticsView } from './components/PhoneticsView';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
@@ -1276,8 +1278,8 @@ export default function App() {
 
   // Display Name & Initials for Greeting & Top-Right Avatar
   const fullDisplayName =
-    progress.userName || firebaseUser?.displayName || 'Anisha Sharma';
-  const firstName = fullDisplayName.split(' ')[0] || 'Anisha';
+    ownName(progress.userName, firebaseUser?.displayName) || 'Learner';
+  const firstName = ownName(progress.userName, firebaseUser?.displayName).split(' ')[0];
 
   // Welcome onboarding: only for brand-new learners who have not finished it yet
   // (existing learners with study history are never interrupted)
@@ -1554,13 +1556,15 @@ export default function App() {
     const sorted = Object.entries(patternCounts).sort((a, b) => b[1].count - a[1].count);
     const [topTitle, topData] = sorted[0];
 
-    const silentCount = spellingMistakes.length > 0 ? spellingMistakes.length : 4;
-    const wordOrderCount = grammarMistakes.length > 0 ? grammarMistakes.length : 2;
-    const vowelCount = Math.max(1, mistakes.length - spellingMistakes.length - grammarMistakes.length || 1);
+    const silentCount = spellingMistakes.length;
+    const wordOrderCount = grammarMistakes.length;
+    const vowelCount = mistakes.length - spellingMistakes.length - grammarMistakes.length;
+    const weakSounds = SOUNDS.filter((x) => soundStatus(progress.phonetics?.sounds[x.symbol]) === 'learning').map((x) => x.symbol);
 
     return {
-      totalMistakes: mistakes.length > 0 ? mistakes.length : 7,
-      dueCount: dueSRSWords.length > 0 ? dueSRSWords.length : 9,
+      totalMistakes: mistakes.length,
+      weakSounds,
+      dueCount: dueSRSWords.length,
       topWeakArea: topTitle,
       sampleWords: topData.sampleWords,
       ruleSummary: topData.rule,
@@ -1569,7 +1573,7 @@ export default function App() {
       wordOrderCount,
       vowelCount,
     };
-  }, [progress.mistakeNotebook, dueSRSWords]);
+  }, [progress.mistakeNotebook, progress.phonetics, dueSRSWords]);
 
   const todayDateStr = getTodayDateString();
   const isDailyChallengeCompletedToday = Boolean(
@@ -1836,7 +1840,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => {
-                setAvatarDraftName(fullDisplayName);
+                setAvatarDraftName(ownName(progress.userName, firebaseUser?.displayName));
                 setIsSearchDropdownOpen(false);
                 setIsAvatarMenuOpen((prev) => !prev);
               }}
@@ -2386,6 +2390,8 @@ export default function App() {
               onRecordExamResult={handleRecordExamResult}
               onOpenLecture={(id) => openLecture(id, 0)}
               onOpenDailyChallenge={() => setIsDailyChallengeOpen(true)}
+              onOpenPhonetics={() => openPhonetics()}
+              dueWordCount={dueSRSWords.length}
             />
           ) : activeTab === 'progress' ? (
             <ProgressSettingsView
@@ -2406,6 +2412,8 @@ export default function App() {
               onOpenArenaTool={(tool) => openArenaTool(tool)}
               onOpenDictionary={() => navigateTab('dictionary')}
               onOpenDailyChallenge={() => setIsDailyChallengeOpen(true)}
+              onOpenPhonetics={() => openPhonetics()}
+              onFindLevel={() => setIsPlacementOpen(true)}
               firebaseUser={firebaseUser}
               isCloudSyncing={isCloudSyncing}
               cloudSyncStatusMsg={cloudSyncStatusMsg}
@@ -2435,6 +2443,8 @@ export default function App() {
               onOpenArenaTool={(tool) => openArenaTool(tool)}
               onOpenDictionary={() => navigateTab('dictionary')}
               onOpenDailyChallenge={() => setIsDailyChallengeOpen(true)}
+              onOpenPhonetics={() => openPhonetics()}
+              onFindLevel={() => setIsPlacementOpen(true)}
               firebaseUser={firebaseUser}
               isCloudSyncing={isCloudSyncing}
               cloudSyncStatusMsg={cloudSyncStatusMsg}
@@ -2452,6 +2462,7 @@ export default function App() {
               preferredSpeechRate={progress.preferredSpeechRate}
               onStartCurriculum={() => navigateTab('lessons')}
               onOpenSettings={() => navigateTab('settings')}
+              onOpenPhonetics={() => openPhonetics()}
             />
           ) : dashboardStudySheetMode ? (
             <PrintableStudySheetModal
@@ -2981,7 +2992,7 @@ export default function App() {
                     {new Date().toLocaleDateString('en-US', { weekday: 'long' })} · Your learning space
                   </div>
                   <h1 className="serif mt-1 mb-0 text-[28px] md:text-[34px] leading-[1.1] text-[#1C1917] dark:text-[#F5F2EB]">
-                    Namaste, {firstName}
+                    Namaste{firstName ? `, ${firstName}` : ''}
                   </h1>
                 </div>
                 <div className="flex items-center gap-2">
@@ -3025,7 +3036,7 @@ export default function App() {
                     const editorialLesson = getEditorialLessonPresentation(recommendedLecture);
                     const vocabCount = recommendedLecture.moduleA_vocabulary?.length || 0;
                     const stepItems: { step: ModuleStep; num: string; label: string; info: string }[] = [
-                      { step: 0, num: '01', label: 'Vocab', info: `${vocabCount} words with silent-letter phonics` },
+                      { step: 0, num: '01', label: 'Vocab', info: `${vocabCount} words with sound and meaning` },
                       { step: 1, num: '02', label: 'Audio', info: 'Pronunciation guide & live mic practice' },
                       { step: 2, num: '03', label: 'Spelling', info: 'Spelling rules, dictation bee & quizzes' },
                       { step: 3, num: '04', label: 'Grammar', info: 'SOV → SVO sentence builder' },
@@ -3201,21 +3212,27 @@ export default function App() {
                     const next = PHONETICS_LESSONS.find((l) => !doneIds.includes(l.id)) || PHONETICS_LESSONS[0];
                     const strongCount = SOUNDS.filter((x) => soundStatus(progress.phonetics?.sounds[x.symbol]) === 'strong').length;
                     return (
-                      <button type="button" onClick={() => openPhonetics(next.unit)} className="card hov !p-4 md:!p-5 flex items-center gap-4 text-left">
-                        <span className="mono w-14 h-14 shrink-0 rounded-2xl bg-[#1C1917] dark:bg-[#F5F2EB] text-[#F4E4D5] dark:text-[#1C1917] flex items-center justify-center text-2xl">
+                      <button
+                        type="button"
+                        onClick={() => openPhonetics(next.unit)}
+                        className="order-2 xl:order-none card hov w-full !p-4 md:!p-5 flex items-center gap-4 md:gap-5 text-left"
+                      >
+                        <span className="mono w-14 h-14 md:w-[72px] md:h-[72px] shrink-0 rounded-2xl bg-[#2D6A4F] text-white flex items-center justify-center text-2xl md:text-[32px]">
                           {next.kind === 'sound' ? next.sounds[0] : 'æ'}
                         </span>
                         <span className="flex-1 min-w-0">
-                          <span className="eyebrow block">Phonetics · {next.num}</span>
-                          <span className="serif block text-[17px] md:text-lg leading-tight text-[#1C1917] dark:text-[#F5F2EB]">{next.title}</span>
-                          <span className="track block mt-2.5">
-                            <span className="fill" style={{ width: `${(doneIds.length / PHONETICS_LESSONS.length) * 100}%` }} />
+                          <span className="eyebrow block">Phonetics · lesson {next.num}</span>
+                          <span className="serif block text-[17px] md:text-xl leading-tight mt-0.5 text-[#1C1917] dark:text-[#F5F2EB]">{next.title}</span>
+                          <span className="block mt-2.5">
+                            <SoundStrip progress={progress.phonetics} />
                           </span>
                           <span className="muted block text-xs mt-1.5">
-                            {strongCount} of {SOUNDS.length} sounds strong
+                            {strongCount} of {SOUNDS.length} sounds strong · {doneIds.length} of {PHONETICS_LESSONS.length} lessons done
                           </span>
                         </span>
-                        <ArrowRight className="w-5 h-5 crim shrink-0" />
+                        <span className="w-10 h-10 shrink-0 rounded-full bg-[#9E2A2B] text-white hidden sm:flex items-center justify-center" aria-hidden="true">
+                          <Play className="w-4 h-4 fill-current" />
+                        </span>
                       </button>
                     );
                   })()}
@@ -3571,166 +3588,6 @@ export default function App() {
                       </section>
                     )}
                   </section>
-                  </div>
-
-                  {/* 4. WEAK SPOTS / MISTAKE RADAR (Matches Snapshot 1: Horizontal cards + expanded desktop description) */}
-                  <div className="order-6 xl:order-none min-w-0">
-                  {isInitialHydrating ? (
-                    <section aria-label="Loading Weak-Spot Mistake Radar" className="card space-y-3">
-                      <div className="h-4 w-40 rounded-md skeleton-shimmer" />
-                      <div className="h-6 w-64 rounded-lg skeleton-shimmer" />
-                      <div className="flex flex-col gap-2.5 pt-2">
-                        <div className="h-14 rounded-xl skeleton-shimmer" />
-                        <div className="h-14 rounded-xl skeleton-shimmer" />
-                        <div className="h-14 rounded-xl skeleton-shimmer" />
-                      </div>
-                    </section>
-                  ) : (
-                    <section className="card flex flex-col gap-3.5" aria-labelledby="home-radar">
-                      <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-3">
-                        <div className="min-w-0">
-                          <span className="eyebrow">
-                            WEAK SPOTS · {mistakeRadarSummary.totalMistakes} LOGGED MISTAKES
-                          </span>
-                          <h3 id="home-radar" className="serif h2 mt-1 text-[#1C1917] dark:text-[#F5F2EB]">
-                            Your mistake radar
-                          </h3>
-                          <p className="hidden md:block muted text-[13px] mt-1 m-0">
-                            Recurring patterns from your mistake notebook and spaced-repetition reviews — select a focus area below to practice.
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => navigateTab('dictionary')}
-                          className="self-start inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#9E2A2B] hover:bg-[#872223] text-white text-xs sm:text-[13px] font-semibold transition-colors shrink-0 shadow-xs"
-                        >
-                          <RefreshCw className="w-3.5 h-3.5" />
-                          <span>Review {mistakeRadarSummary.dueCount} due words</span>
-                        </button>
-                      </div>
-
-                      <div className="flex flex-col gap-2.5">
-                        {/* 1. Silent letters horizontal row */}
-                        <button
-                          type="button"
-                          onClick={() => openArenaTool('minimal-pairs')}
-                          className="card paper hov !p-3.5 flex items-center gap-3.5 text-left"
-                        >
-                          <span className="ico sm i-crim shrink-0">
-                            <svg
-                              viewBox="0 0 24 24"
-                              className="w-[18px] h-[18px]"
-                              fill="none"
-                              stroke="currentColor"
-                              strokeWidth="2"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                            >
-                              <path d="M4 8V6a2 2 0 0 1 2-2h2" />
-                              <path d="M4 16v2a2 2 0 0 0 2 2h2" />
-                              <path d="M16 4h2a2 2 0 0 1 2 2v2" />
-                              <path d="M16 20h2a2 2 0 0 0 2-2v-2" />
-                              <circle cx="11.5" cy="12" r="2.5" />
-                              <path d="M14 9.5v5" />
-                            </svg>
-                          </span>
-                          <span className="flex-1 min-w-0">
-                            <span className="block text-[14px] font-bold text-[#1C1917] dark:text-[#F5F2EB]">
-                              Silent letters
-                            </span>
-                            <span className="muted block text-xs truncate">
-                              knowledge, debt, island
-                              <span className="hidden md:inline">
-                                {' '}
-                                · unpronounced k-, -b-, and -s- consonant clusters in everyday words
-                              </span>
-                            </span>
-                          </span>
-                          <span className="crim font-bold text-sm tabular-nums shrink-0">
-                            {mistakeRadarSummary.silentCount}
-                          </span>
-                        </button>
-
-                        {/* 2. Word order horizontal row */}
-                        <button
-                          type="button"
-                          onClick={() => openArenaTool('interference')}
-                          className="card paper hov !p-3.5 flex items-center gap-3.5 text-left"
-                        >
-                          <span className="ico sm i-ochre shrink-0">
-                            <svg
-                              viewBox="0 0 24 24"
-                              className="w-[18px] h-[18px]"
-                              fill="none"
-                              stroke="currentColor"
-                              strokeWidth="2"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                            >
-                              <path d="M16 3h5v5" />
-                              <path d="M4 20 21 3" />
-                              <path d="M21 16v5h-5" />
-                              <path d="M15 15l6 6" />
-                              <path d="M4 4l5 5" />
-                            </svg>
-                          </span>
-                          <span className="flex-1 min-w-0">
-                            <span className="block text-[14px] font-bold text-[#1C1917] dark:text-[#F5F2EB]">
-                              Word order
-                            </span>
-                            <span className="muted block text-xs truncate">
-                              &ldquo;discussed about&rdquo;, &ldquo;return back&rdquo;
-                              <span className="hidden md:inline">
-                                {' '}
-                                · Nepali SOV-to-English SVO structure &amp; direct transitive verbs
-                              </span>
-                            </span>
-                          </span>
-                          <span className="ochre font-bold text-sm tabular-nums shrink-0">
-                            {mistakeRadarSummary.wordOrderCount}
-                          </span>
-                        </button>
-
-                        {/* 3. Vowel reduction horizontal row */}
-                        <button
-                          type="button"
-                          onClick={() => openArenaTool('shadowing')}
-                          className="card paper hov !p-3.5 flex items-center gap-3.5 text-left"
-                        >
-                          <span className="ico sm i-sage shrink-0">
-                            <svg
-                              viewBox="0 0 24 24"
-                              className="w-[18px] h-[18px]"
-                              fill="none"
-                              stroke="currentColor"
-                              strokeWidth="2"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                            >
-                              <path d="M3 8c2.5-2 5 2 7.5 0s5 2 7.5 0 3-1 3-1" />
-                              <path d="M3 12c2.5-2 5 2 7.5 0s5 2 7.5 0 3-1 3-1" />
-                              <path d="M3 16c2.5-2 5 2 7.5 0s5 2 7.5 0 3-1 3-1" />
-                            </svg>
-                          </span>
-                          <span className="flex-1 min-w-0">
-                            <span className="block text-[14px] font-bold text-[#1C1917] dark:text-[#F5F2EB]">
-                              Vowel reduction
-                            </span>
-                            <span className="muted block text-xs truncate">
-                              schwa in &ldquo;comfortable&rdquo;
-                              <span className="hidden md:inline">
-                                {' '}
-                                · unstressed /ə/ syllables and natural spoken syllable stress
-                              </span>
-                            </span>
-                          </span>
-                          <span className="sage font-bold text-sm tabular-nums shrink-0">
-                            {mistakeRadarSummary.vowelCount}
-                          </span>
-                        </button>
-                      </div>
-                    </section>
-                  )}
                   </div>
 
                   {/* 5. AI SENTENCE COACH (Shorter title + shorter, smaller description text per Snapshot 1) */}
@@ -4115,6 +3972,192 @@ export default function App() {
                       </section>
                     );
                   })()}
+                  </div>
+
+                  {/* 4. WEAK SPOTS / MISTAKE RADAR (Matches Snapshot 1: Horizontal cards + expanded desktop description) */}
+                  <div className="order-6 xl:order-none min-w-0">
+                  {isInitialHydrating ? (
+                    <section aria-label="Loading Weak-Spot Mistake Radar" className="card space-y-3">
+                      <div className="h-4 w-40 rounded-md skeleton-shimmer" />
+                      <div className="h-6 w-64 rounded-lg skeleton-shimmer" />
+                      <div className="flex flex-col gap-2.5 pt-2">
+                        <div className="h-14 rounded-xl skeleton-shimmer" />
+                        <div className="h-14 rounded-xl skeleton-shimmer" />
+                        <div className="h-14 rounded-xl skeleton-shimmer" />
+                      </div>
+                    </section>
+                  ) : (
+                    <section className="card flex flex-col gap-3.5" aria-labelledby="home-radar">
+                      <div className="flex flex-col gap-3">
+                        <div className="min-w-0">
+                          <span className="eyebrow">
+                            {mistakeRadarSummary.totalMistakes === 0
+                              ? 'WEAK SPOTS'
+                              : `WEAK SPOTS · ${mistakeRadarSummary.totalMistakes} ${mistakeRadarSummary.totalMistakes === 1 ? 'MISTAKE' : 'MISTAKES'} SAVED`}
+                          </span>
+                          <h3 id="home-radar" className="serif h2 mt-1 text-[#1C1917] dark:text-[#F5F2EB]">
+                            Your mistake radar
+                          </h3>
+                          <p className="muted text-[13px] mt-1 m-0">
+                            {mistakeRadarSummary.totalMistakes === 0
+                              ? 'No mistakes saved yet. They show up here as you practise.'
+                              : 'Pick one to practise it.'}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => navigateTab('dictionary')}
+                          className="self-start inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#9E2A2B] hover:bg-[#872223] text-white text-xs sm:text-[13px] font-semibold transition-colors shrink-0 shadow-xs"
+                        >
+                          <RefreshCw className="w-3.5 h-3.5" />
+                          <span>{mistakeRadarSummary.dueCount > 0 ? `Review ${mistakeRadarSummary.dueCount} due words` : 'Open your words'}</span>
+                        </button>
+                      </div>
+
+                      <div className="flex flex-col gap-2.5">
+                        {/* 0. Sounds still being learned */}
+                        <button
+                          type="button"
+                          onClick={() => openPhonetics()}
+                          className="card paper hov !p-3.5 flex items-center gap-3.5 text-left"
+                        >
+                          <span className="ico sm i-ink shrink-0">
+                            <AudioLines className="w-[18px] h-[18px]" />
+                          </span>
+                          <span className="flex-1 min-w-0">
+                            <span className="block text-[14px] font-bold text-[#1C1917] dark:text-[#F5F2EB]">Sounds to work on</span>
+                            <span className="muted block text-xs truncate">
+                              {mistakeRadarSummary.weakSounds.length > 0
+                                ? mistakeRadarSummary.weakSounds.slice(0, 6).map((x) => `/${x}/`).join(' ')
+                                : 'Start the Phonetics section'}
+                            </span>
+                          </span>
+                          <span className="font-bold text-sm tabular-nums shrink-0 text-[#1C1917] dark:text-[#F5F2EB]">
+                            {mistakeRadarSummary.weakSounds.length}
+                          </span>
+                        </button>
+
+                        {/* 1. Silent letters horizontal row */}
+                        <button
+                          type="button"
+                          onClick={() => openArenaTool('minimal-pairs')}
+                          className="card paper hov !p-3.5 flex items-center gap-3.5 text-left"
+                        >
+                          <span className="ico sm i-crim shrink-0">
+                            <svg
+                              viewBox="0 0 24 24"
+                              className="w-[18px] h-[18px]"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="2"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            >
+                              <path d="M4 8V6a2 2 0 0 1 2-2h2" />
+                              <path d="M4 16v2a2 2 0 0 0 2 2h2" />
+                              <path d="M16 4h2a2 2 0 0 1 2 2v2" />
+                              <path d="M16 20h2a2 2 0 0 0 2-2v-2" />
+                              <circle cx="11.5" cy="12" r="2.5" />
+                              <path d="M14 9.5v5" />
+                            </svg>
+                          </span>
+                          <span className="flex-1 min-w-0">
+                            <span className="block text-[14px] font-bold text-[#1C1917] dark:text-[#F5F2EB]">
+                              Silent letters
+                            </span>
+                            <span className="muted block text-xs truncate">
+                              knowledge, debt, island
+                              <span className="hidden md:inline">
+                                {' '}
+                                · unpronounced k-, -b-, and -s- consonant clusters in everyday words
+                              </span>
+                            </span>
+                          </span>
+                          <span className="crim font-bold text-sm tabular-nums shrink-0">
+                            {mistakeRadarSummary.silentCount}
+                          </span>
+                        </button>
+
+                        {/* 2. Word order horizontal row */}
+                        <button
+                          type="button"
+                          onClick={() => openArenaTool('interference')}
+                          className="card paper hov !p-3.5 flex items-center gap-3.5 text-left"
+                        >
+                          <span className="ico sm i-ochre shrink-0">
+                            <svg
+                              viewBox="0 0 24 24"
+                              className="w-[18px] h-[18px]"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="2"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            >
+                              <path d="M16 3h5v5" />
+                              <path d="M4 20 21 3" />
+                              <path d="M21 16v5h-5" />
+                              <path d="M15 15l6 6" />
+                              <path d="M4 4l5 5" />
+                            </svg>
+                          </span>
+                          <span className="flex-1 min-w-0">
+                            <span className="block text-[14px] font-bold text-[#1C1917] dark:text-[#F5F2EB]">
+                              Word order
+                            </span>
+                            <span className="muted block text-xs truncate">
+                              &ldquo;discussed about&rdquo;, &ldquo;return back&rdquo;
+                              <span className="hidden md:inline">
+                                {' '}
+                                · Nepali SOV-to-English SVO structure &amp; direct transitive verbs
+                              </span>
+                            </span>
+                          </span>
+                          <span className="ochre font-bold text-sm tabular-nums shrink-0">
+                            {mistakeRadarSummary.wordOrderCount}
+                          </span>
+                        </button>
+
+                        {/* 3. Vowel reduction horizontal row */}
+                        <button
+                          type="button"
+                          onClick={() => openArenaTool('shadowing')}
+                          className="card paper hov !p-3.5 flex items-center gap-3.5 text-left"
+                        >
+                          <span className="ico sm i-sage shrink-0">
+                            <svg
+                              viewBox="0 0 24 24"
+                              className="w-[18px] h-[18px]"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="2"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            >
+                              <path d="M3 8c2.5-2 5 2 7.5 0s5 2 7.5 0 3-1 3-1" />
+                              <path d="M3 12c2.5-2 5 2 7.5 0s5 2 7.5 0 3-1 3-1" />
+                              <path d="M3 16c2.5-2 5 2 7.5 0s5 2 7.5 0 3-1 3-1" />
+                            </svg>
+                          </span>
+                          <span className="flex-1 min-w-0">
+                            <span className="block text-[14px] font-bold text-[#1C1917] dark:text-[#F5F2EB]">
+                              Vowels and other slips
+                            </span>
+                            <span className="muted block text-xs truncate">
+                              schwa in &ldquo;comfortable&rdquo;
+                              <span className="hidden md:inline">
+                                {' '}
+                                · unstressed /ə/ syllables and natural spoken syllable stress
+                              </span>
+                            </span>
+                          </span>
+                          <span className="sage font-bold text-sm tabular-nums shrink-0">
+                            {mistakeRadarSummary.vowelCount}
+                          </span>
+                        </button>
+                      </div>
+                    </section>
+                  )}
                   </div>
 
                   {/* 4. SNAPSHOT CARDS (Icons placed at the beginning, vertically centered, before title & metric) */}

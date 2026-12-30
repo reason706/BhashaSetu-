@@ -56,6 +56,8 @@ import {
   Brain,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
+import { SoundMap } from './learn/SoundMap';
+import { ownName } from '../utils/displayName';
 import {
   UserProgressState,
   LectureUnit,
@@ -100,6 +102,8 @@ interface ProgressSettingsViewProps {
   onOpenArenaTool?: (tool: ArenaToolTab) => void;
   onOpenDictionary?: () => void;
   onOpenDailyChallenge?: () => void;
+  onOpenPhonetics?: () => void;
+  onFindLevel?: () => void;
   onUpdateDailyGoal?: (minutes: 5 | 10 | 15 | 30) => void;
   onImportProgress?: (imported: UserProgressState) => void;
   onRecordMistake?: (
@@ -409,6 +413,8 @@ export const ProgressSettingsView: React.FC<ProgressSettingsViewProps> = ({
   onOpenArenaTool,
   onOpenDictionary,
   onOpenDailyChallenge,
+  onOpenPhonetics,
+  onFindLevel,
   onUpdateDailyGoal,
   onImportProgress,
   onRecordMistake,
@@ -428,7 +434,7 @@ export const ProgressSettingsView: React.FC<ProgressSettingsViewProps> = ({
   const [isSyncing, setIsSyncing] = useState(false);
   const [isEditingProfileName, setIsEditingProfileName] = useState(false);
   const [draftProfileName, setDraftProfileName] = useState<string>(
-    progress.userName || firebaseUser?.displayName || 'Anisha Sharma'
+    ownName(progress.userName, firebaseUser?.displayName)
   );
   const [showFullAudioLab, setShowFullAudioLab] = useState(false);
   const [selectedActivityDate, setSelectedActivityDate] = useState<string | null>(null);
@@ -941,6 +947,8 @@ export const ProgressSettingsView: React.FC<ProgressSettingsViewProps> = ({
     onOpenLecture,
     onOpenDictionary,
     onOpenDailyChallenge,
+  onOpenPhonetics,
+  onFindLevel,
     onOpenArenaTool,
   ]);
 
@@ -2841,6 +2849,11 @@ export const ProgressSettingsView: React.FC<ProgressSettingsViewProps> = ({
                 </div>
               </div>
 
+              {/* The 44 sounds, from the Phonetics section */}
+              <div className="lg:col-span-12">
+                <SoundMap progress={progress.phonetics} onOpen={onOpenPhonetics} />
+              </div>
+
               {/* Panel 3 (6 cols): Learning balance (4 Skills) */}
               <div className="lg:col-span-6 card p-5 sm:p-6 flex flex-col justify-between">
                 <div className="flex items-center justify-between gap-2">
@@ -3658,7 +3671,7 @@ export const ProgressSettingsView: React.FC<ProgressSettingsViewProps> = ({
   // DEDICATED SETTINGS VIEW (mode === 'settings') — Warm Editorial 2x2 Design
   // ===========================================================================
   const displayUserName =
-    progress.userName || firebaseUser?.displayName || 'Anisha Sharma';
+    ownName(progress.userName, firebaseUser?.displayName) || 'Learner';
   const userInitials = displayUserName
     .split(' ')
     .filter(Boolean)
@@ -3754,7 +3767,7 @@ export const ProgressSettingsView: React.FC<ProgressSettingsViewProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  setDraftProfileName(displayUserName);
+                  setDraftProfileName(ownName(progress.userName, firebaseUser?.displayName));
                   setIsEditingProfileName((prev) => !prev);
                 }}
                 className="px-3 py-1.5 rounded-xl border border-[#E6E0D4] dark:border-[#2E2924] text-xs font-medium text-[#9E2A2B] dark:text-[#F87171] hover:bg-[#FAF8F4] dark:hover:bg-[#141210] transition-colors shrink-0"
@@ -3863,6 +3876,18 @@ export const ProgressSettingsView: React.FC<ProgressSettingsViewProps> = ({
               }))}
             />
           </div>
+
+          {/* Row 1b: placement test */}
+          {onFindLevel && (
+            <div className="py-4 border-b border-[#EFEAE0] dark:border-[#2E2924] flex items-center justify-between gap-3">
+              <span className="ico sm i-ink shrink-0" aria-hidden="true"><Sparkles className="w-[18px] h-[18px]" /></span>
+              <div className="min-w-0 flex-1">
+                <div className="text-xs sm:text-sm font-semibold text-[#1C1917] dark:text-[#F5F2EB]">Not sure of your level?</div>
+                <div className="text-[11px] sm:text-xs text-[#78716C] dark:text-[#A8A29E] mt-0.5">Take a short test to find it</div>
+              </div>
+              <button type="button" onClick={onFindLevel} className="btn btn-g btn-sm shrink-0">Find my level</button>
+            </div>
+          )}
 
           {/* Row 2: Daily study goal */}
           <div className="py-4 border-b border-[#EFEAE0] dark:border-[#2E2924] flex items-center justify-between [&>div:first-of-type]:flex-1 [&>div:first-of-type]:min-w-0 gap-3">
@@ -5629,7 +5654,7 @@ export const ProgressSettingsView: React.FC<ProgressSettingsViewProps> = ({
             </div>
 
             <p className="text-xs sm:text-sm text-[#57534E] dark:text-[#A8A29E]">
-              All 12 core syllabus lectures, 10,400+ dictionary words, and audio pronunciation work offline once installed.
+              All 74 lessons, the Phonetics section and the dictionary work offline once installed.
             </p>
 
             {/* Offline Sync Status Box */}

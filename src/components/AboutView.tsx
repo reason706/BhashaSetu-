@@ -14,12 +14,16 @@ import {
 } from 'lucide-react';
 import { LanguageMode } from '../types/curriculum';
 import { speechService } from '../services/speech';
+import { LAST_COURSE_LESSON, LEVELS } from '../data/course/levels';
+import { SOUNDS } from '../data/phonetics/sounds';
+import { PHONETICS_LESSONS } from '../data/phonetics/units';
 
 interface AboutViewProps {
   languageMode: LanguageMode;
   preferredSpeechRate: number;
   onStartCurriculum: () => void;
   onOpenSettings: () => void;
+  onOpenPhonetics?: () => void;
 }
 
 interface SilentRuleEntry {
@@ -148,6 +152,7 @@ export const AboutView: React.FC<AboutViewProps> = ({
   preferredSpeechRate,
   onStartCurriculum,
   onOpenSettings,
+  onOpenPhonetics,
 }) => {
   const [activeClusterFilter, setActiveClusterFilter] = useState<string>('ALL');
   const isFullNepali = languageMode === 'full-nepali';
@@ -182,7 +187,7 @@ export const AboutView: React.FC<AboutViewProps> = ({
         </div>
         <div className="body flex flex-col gap-2.5">
           <span className="eyebrow">
-            <span className="np normal-case tracking-normal">भाषासेतु</span> · The Spiral 4-pillar bridge methodology
+            <span className="np normal-case tracking-normal">भाषासेतु</span> · Your bridge from Nepali to English
           </span>
           <h2 id="about-hero-title" className="serif m-0 text-[22px] md:text-[28px] leading-[1.2] text-[#1C1917] dark:text-[#F5F2EB]">
             Bridging Devanagari habits and English spelling, sound and word order.
@@ -199,7 +204,7 @@ export const AboutView: React.FC<AboutViewProps> = ({
           )}
           <div className="flex flex-wrap items-center gap-2.5 mt-1">
             <button onClick={onStartCurriculum} className="btn btn-p">
-              Explore lectures (01–12)
+              See the lessons
               <ArrowRight className="w-4 h-4" />
             </button>
             <button onClick={onOpenSettings} className="btn btn-g !bg-white/75 dark:!bg-[#1F1C18]/80">
@@ -218,10 +223,10 @@ export const AboutView: React.FC<AboutViewProps> = ({
       <section className="space-y-4">
         <div>
           <h2 className="serif h2 text-[#1C1917] dark:text-[#F5F2EB]">
-            How every lecture works
+            How every lesson works
           </h2>
           <p className="text-xs sm:text-sm text-[#57534E] dark:text-[#A8A29E] mt-0.5">
-            Instead of memorizing isolated word lists, you encounter the same target words across five connected modules so recognition, pronunciation, spelling, syntax, and conversation reinforce one another:
+            Each lesson uses the same words in five steps, so you see them, say them, spell them and then talk with them. A 10-question check at the end opens the next lesson.
           </p>
         </div>
 
@@ -230,32 +235,32 @@ export const AboutView: React.FC<AboutViewProps> = ({
             {
               step: 'Step 01',
               icon: BookOpen,
-              title: 'Vocabulary & Silent Phonics',
-              desc: 'Silent letters are highlighted in crimson with a dotted underline alongside IPA, slow 0.65x audio, and an 870-word section vocabulary bank.',
+              title: 'Vocab',
+              desc: 'Meet the lesson’s words with sound, symbols, Nepali meaning and an example. Silent letters are marked in red.',
             },
             {
               step: 'Step 02',
               icon: Mic,
-              title: 'Syllable Stress & Live Mic',
-              desc: 'Break multi-syllable words into stressed chunks, compare phonetic respellings (Queue → "KYOO"), and test your voice with instant scoring.',
+              title: 'Speak',
+              desc: 'Hear the lesson’s sounds, find the strong beat in each word, then speak and get a voice check.',
             },
             {
               step: 'Step 03',
               icon: Sparkles,
-              title: 'Spelling Rules & Dictation Bee',
-              desc: 'Master orthographic formulas (consonant doubling, -ceed/-sede/-cede, IE/EI) and type words from audio in the Spelling Bee.',
+              title: 'Spell',
+              desc: 'Learn one spelling rule, sound words out, then type the words you hear.',
             },
             {
               step: 'Step 04',
               icon: Layers,
-              title: 'Grammar & Sentence Builder',
-              desc: 'Compare English SVO and Nepali SOV word order visually, assemble scrambled sentence tiles, and complete capstone exercises.',
+              title: 'Grammar',
+              desc: 'See English and Nepali word order side by side, then build your own sentences.',
             },
             {
               step: 'Step 05',
               icon: MessageSquare,
-              title: 'Two-Voice Real-Life Dialogue',
-              desc: 'Listen to a realistic conversation with distinct voices for Speaker A and Speaker B, practice role-play turns, and answer comprehension questions.',
+              title: 'Dialogue',
+              desc: 'Listen to a real conversation, answer questions about it, then play one of the speakers.',
             },
           ].map((pillar) => {
             const Icon = pillar.icon;
@@ -284,69 +289,52 @@ export const AboutView: React.FC<AboutViewProps> = ({
         </div>
       </section>
 
-      {/* Sequential CEFR Curriculum Architecture (B1 -> B2 -> C1) */}
-      <section className="card p-6 space-y-4">
+      {/* Phonetics: the second course */}
+      <section className="card !p-5 md:!p-7 flex flex-col md:flex-row md:items-center gap-5 md:gap-8" aria-labelledby="about-phonetics">
+        <div className="flex gap-2 shrink-0" aria-hidden="true">
+          {['æ', 'θ', 'ʃ'].map((x, i) => (
+            <span
+              key={x}
+              className={`mono w-14 h-14 md:w-16 md:h-16 rounded-2xl flex items-center justify-center text-2xl text-white ${['bg-[#9E2A2B]', 'bg-[#2D6A4F]', 'bg-[#8A5F1F]'][i]}`}
+            >
+              {x}
+            </span>
+          ))}
+        </div>
+        <div className="flex-1 min-w-0">
+          <h2 id="about-phonetics" className="serif h2 m-0 text-[#1C1917] dark:text-[#F5F2EB]">Phonetics has its own section</h2>
+          <p className="m-0 mt-1.5 text-sm leading-relaxed text-[#57534E] dark:text-[#A8A29E]">
+            {PHONETICS_LESSONS.length} short lessons teach all {SOUNDS.length} sounds of English: hear it, see the mouth, say it, compare it, and find where it is used. After that come strong beats, joined words and voice tone.
+          </p>
+        </div>
+        {onOpenPhonetics && (
+          <button type="button" onClick={onOpenPhonetics} className="btn btn-p shrink-0 self-start md:self-auto">
+            Open Phonetics <ArrowRight className="w-4 h-4" />
+          </button>
+        )}
+      </section>
+
+      {/* The six parts of the course */}
+      <section className="flex flex-col gap-4" aria-labelledby="about-path">
         <div>
-          <div className="text-xs font-semibold text-[#9E2A2B] dark:text-[#F87171]">
-            Sequential CEFR Track Architecture
-          </div>
-          <h2 className="text-xl font-semibold text-[#1C1917] dark:text-[#F5F2EB] mt-0.5">
-            Structured Progression from B1 Foundation to C1 Mastery (Lectures 01–12)
-          </h2>
+          <h2 id="about-path" className="serif h2 m-0 text-[#1C1917] dark:text-[#F5F2EB]">From zero to advanced</h2>
+          <p className="muted text-sm m-0 mt-1">{LAST_COURSE_LESSON} lessons in six parts. Start at the one that fits you.</p>
         </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="p-4 rounded-xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="font-ipa text-xs font-semibold px-2.5 py-0.5 rounded bg-[#9E2A2B]/10 text-[#9E2A2B] dark:text-[#F87171]">
-                Track 1 · Level B1
+        <ol className="m-0 p-0 list-none grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 md:gap-4">
+          {LEVELS.map((lvl) => (
+            <li key={lvl.id} className="card !p-[18px] flex flex-col gap-1.5">
+              <span className="flex items-center justify-between">
+                <span className={`tag ${lvl.tag}`}>{lvl.id}</span>
+                <span className="mono muted text-xs">
+                  {lvl.first}–{lvl.last}
+                </span>
               </span>
-              <span className="font-ipa text-xs text-[#57534E] dark:text-[#A8A29E]">
-                Lectures 01 – 04
-              </span>
-            </div>
-            <h3 className="text-base font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
-              Lower-Intermediate Foundation
-            </h3>
-            <p className="text-xs text-[#57534E] dark:text-[#A8A29E] leading-relaxed">
-              Covers core silent consonants (<em>kn-, wr-, -mb, -stle</em>), deceptive vowel digraphs, French culinary terms, plural spelling transformations, SVO word order, causatives, and quantifiers.
-            </p>
-          </div>
-
-          <div className="p-4 rounded-xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="font-ipa text-xs font-semibold px-2.5 py-0.5 rounded bg-[#D97706]/15 text-[#D97706] dark:text-amber-400">
-                Track 2 · Level B2
-              </span>
-              <span className="font-ipa text-xs text-[#57534E] dark:text-[#A8A29E]">
-                Lectures 05 – 08
-              </span>
-            </div>
-            <h3 className="text-base font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
-              Upper-Intermediate Workplace & Media
-            </h3>
-            <p className="text-xs text-[#57534E] dark:text-[#A8A29E] leading-relaxed">
-              Covers workplace loanwords, <em>sc- / -mn / -gn</em> clusters, consonant doubling, the <em>-sede/-ceed/-cede</em> rule, negative prefixes, polite indirect questions, passive voice, and reported speech.
-            </p>
-          </div>
-
-          <div className="p-4 rounded-xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="font-ipa text-xs font-semibold px-2.5 py-0.5 rounded bg-[#2D6A4F]/15 text-[#2D6A4F] dark:text-emerald-400">
-                Track 3 · Level C1
-              </span>
-              <span className="font-ipa text-xs text-[#57534E] dark:text-[#A8A29E]">
-                Lectures 09 – 12
-              </span>
-            </div>
-            <h3 className="text-base font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
-              Advanced Academic & Executive Mastery
-            </h3>
-            <p className="text-xs text-[#57534E] dark:text-[#A8A29E] leading-relaxed">
-              Covers academic schwa reduction, high-level confusables, Greek/French rhetorical loanwords, classical plurals (<em>criteria, phenomena</em>), relative clauses, conditionals, contrast clauses, and negative inversion.
-            </p>
-          </div>
-        </div>
+              <span className="serif text-lg leading-tight mt-1 text-[#1C1917] dark:text-[#F5F2EB]">{lvl.name}</span>
+              {languageMode !== 'english-only' && <span className="np muted text-[13px]">{lvl.np}</span>}
+              <span className="text-[13px] text-[#57534E] dark:text-[#A8A29E]">“{lvl.can}”</span>
+            </li>
+          ))}
+        </ol>
       </section>
 
       {/* Interactive A-Z Silent-Letter Reference Matrix */}
@@ -354,13 +342,13 @@ export const AboutView: React.FC<AboutViewProps> = ({
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-[#E7E0D6] dark:border-[#2E2924] pb-4">
           <div>
             <div className="text-xs font-semibold text-[#9E2A2B] dark:text-[#F87171]">
-              Interactive Phonics Reference
+              Tap a word to hear it
             </div>
-            <h2 className="text-xl font-semibold text-[#1C1917] dark:text-[#F5F2EB] mt-0.5">
-              Master English Silent-Letter Rules Matrix (Tap Any Word to Hear)
+            <h2 className="serif h2 text-[#1C1917] dark:text-[#F5F2EB] mt-0.5">
+              Silent-letter rules
             </h2>
             <p className="text-xs sm:text-sm text-[#57534E] dark:text-[#A8A29E] mt-0.5">
-              Compare why silent letters exist in written English and listen to each example at natural (1.0x) or slow (0.65x) speed.
+              Why each letter is there, and words to hear at normal or slow speed.
             </p>
           </div>
 

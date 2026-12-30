@@ -371,3 +371,19 @@ Settings, Dictionary, Welcome / About / Pop-ups.
 - The book's extra everyday words for the 12 original lectures.
 - Recorded audio for single sounds. The app uses the browser's voice.
 - A fluent Nepali speaker has not yet checked the new Nepali text.
+
+---
+
+# Polish pass: Home, Practice arena, Progress, Settings, Dictionary, About
+
+| Page | Changed |
+|---|---|
+| Home | Phonetics card is full width with one bar per sound. Mistake radar moved to the right column on desktop, which closes the empty gap. It counts only real mistakes (it used to show made-up numbers) and lists the sounds to work on. New learners are no longer greeted with a sample name. |
+| Practice arena | Tools are grouped: ear and voice, words, sentences. A card leads to the 44 sounds. The review line shows the real number of due words. |
+| Progress | New "Your 44 sounds" map: new, learning, strong. |
+| Settings | "Find my level" test. No sample name. |
+| Dictionary | The lesson filter lists every lesson, not just the first 12. |
+| About | Describes the current course: five steps, Phonetics, six parts. |
+
+Left alone: sidebar, bottom bar, Lessons, Phonetics, every tool screen, badges, charts, cloud sync.
+Previous files are in `backup/pre-polish-2026-12-30/`.
