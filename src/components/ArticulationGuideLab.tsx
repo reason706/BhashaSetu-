@@ -213,19 +213,9 @@ export const ArticulationGuideLab: React.FC<ArticulationGuideLabProps> = ({
   };
 
   return (
-    <div className="bg-white dark:bg-[#1C1917] rounded-2xl border border-[#E6E0D4] dark:border-stone-800 p-5 sm:p-7 shadow-sm space-y-6">
+    <div className="card !p-4 sm:!p-7 space-y-6">
       {/* Header */}
-      <div className="border-b border-[#E6E0D4] dark:border-stone-800 pb-5">
-        <p className="text-xs font-semibold text-[#9E2A2B] dark:text-red-400">
-          Interactive Vocal Tract Sagittal Diagram & Articulatory Phonetics
-        </p>
-        <h3 className="font-serif text-xl sm:text-2xl font-bold text-stone-900 dark:text-stone-100 mt-1">
-          IPA Mouth, Tongue & Lip Articulation Guide
-        </h3>
-        <p className="text-xs sm:text-sm text-stone-600 dark:text-stone-400 mt-1 max-w-2xl">
-          Inspect the exact cross-section position of the tongue tip, teeth, lips, and vocal cords for English phonemes that differ from Nepali articulatory habits.
-        </p>
-      </div>
+      <p className="text-sm md:text-[15px] leading-relaxed max-w-[62ch] text-[#57534E] dark:text-[#A8A29E]">See where the tongue, teeth and lips go for the sounds Nepali does not have.</p>
 
       {/* Phoneme Selector Buttons */}
       <div className="flex flex-wrap items-center gap-2">
@@ -235,11 +225,7 @@ export const ArticulationGuideLab: React.FC<ArticulationGuideLabProps> = ({
             <button
               key={profile.id}
               onClick={() => setSelectedId(profile.id)}
-              className={`px-4 py-2.5 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-2.5 whitespace-nowrap shrink-0 ${
-                isSelected
-                  ? 'bg-stone-900 dark:bg-amber-600 text-white border-stone-900 dark:border-amber-500 shadow-sm'
-                  : 'bg-[#FAF7F2] dark:bg-stone-900 text-stone-800 dark:text-stone-200 border-[#E6E0D4] dark:border-stone-800 hover:border-stone-400'
-              }`}
+              className={`pill ${isSelected ? 'on' : ''}`}
             >
               <span className="font-mono text-base font-bold">{profile.symbol}</span>
               <span className="text-xs font-semibold">
@@ -253,21 +239,21 @@ export const ArticulationGuideLab: React.FC<ArticulationGuideLabProps> = ({
       {/* Two-Zone Sandbox Layout (Left: Interactive SVG Vocal Tract Stage, Right: Step-by-Step Control Deck) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
         {/* Left Zone: SVG Sagittal Vocal Tract Diagram */}
-        <div className="lg:col-span-6 rounded-2xl border border-[#E6E0D4] dark:border-stone-800 bg-[#FAF7F2] dark:bg-stone-900 p-5 flex flex-col justify-between">
+        <div className="lg:col-span-6 rounded-2xl border border-[#E6E0D4] dark:border-[#2E2924] bg-[#FAF8F4] dark:bg-[#141210] p-5 flex flex-col justify-between">
           <div className="flex items-center justify-between gap-2 mb-3">
             <div>
-              <span className="font-mono text-lg font-bold text-[#9E2A2B] dark:text-amber-400">
+              <span className="font-mono text-lg font-bold text-[#9E2A2B] dark:text-[#F87171]">
                 {activeProfile.symbol}
               </span>
-              <span className="text-xs text-stone-500 dark:text-stone-400 ml-2">
+              <span className="text-xs text-[#57534E] dark:text-[#A8A29E] ml-2">
                 {activeProfile.placeOfArticulation}
               </span>
             </div>
             <span
               className={`text-xs font-mono font-bold ${
                 activeProfile.voiced
-                  ? 'text-[#2D6A4F] dark:text-emerald-400'
-                  : 'text-[#D97706] dark:text-amber-400'
+                  ? 'text-[#2D6A4F] dark:text-[#8FCDAE]'
+                  : 'text-[#B07D2E] dark:text-[#F87171]'
               }`}
             >
               {activeProfile.voiced ? '● VOICED (Throat Vibrates)' : '○ VOICELESS (Air Only)'}
@@ -275,7 +261,7 @@ export const ArticulationGuideLab: React.FC<ArticulationGuideLabProps> = ({
           </div>
 
           {/* Sagittal Cross-Section SVG */}
-          <div className="relative w-full aspect-[4/3] bg-white dark:bg-[#141210] rounded-xl border border-[#E6E0D4] dark:border-stone-800 flex items-center justify-center overflow-hidden p-2">
+          <div className="relative w-full aspect-[4/3] bg-white dark:bg-[#141210] rounded-xl border border-[#E6E0D4] dark:border-[#2E2924] flex items-center justify-center overflow-hidden p-2">
             <svg
               viewBox="0 0 320 240"
               className="w-full h-full max-h-[280px]"
@@ -349,7 +335,7 @@ export const ArticulationGuideLab: React.FC<ArticulationGuideLabProps> = ({
                 cy={activeProfile.contactPointCoord.y}
                 r="11"
                 fill="none"
-                stroke="#D97706"
+                stroke="#B07D2E"
                 strokeWidth="2.5"
                 strokeDasharray="3 2"
               />
@@ -387,13 +373,13 @@ export const ArticulationGuideLab: React.FC<ArticulationGuideLabProps> = ({
               <text x="120" y="168" fontSize="10" fill="#9E2A2B" fontWeight="bold">
                 Tongue Body
               </text>
-              <text x="160" y="34" fontSize="10.5" fill="#D97706" fontWeight="bold">
+              <text x="160" y="34" fontSize="10.5" fill="#B07D2E" fontWeight="bold">
                 Focal Target: {activeProfile.contactPointCoord.label}
               </text>
             </svg>
           </div>
 
-          <div className="mt-3 text-xs text-stone-600 dark:text-stone-400 flex items-center justify-between">
+          <div className="mt-3 text-xs text-[#57534E] dark:text-[#A8A29E] flex items-center justify-between">
             <span>
               <strong>Throat Check:</strong> {activeProfile.throatTestInstruction}
             </span>
@@ -402,8 +388,8 @@ export const ArticulationGuideLab: React.FC<ArticulationGuideLabProps> = ({
 
         {/* Right Zone: Step-by-Step Instructions & Live Microphone Drills */}
         <div className="lg:col-span-6 flex flex-col justify-between space-y-4">
-          <div className="rounded-2xl border border-[#E6E0D4] dark:border-stone-800 bg-[#FAF7F2] dark:bg-stone-900 p-5 space-y-3">
-            <h4 className="font-serif text-lg font-bold text-stone-900 dark:text-stone-100">
+          <div className="rounded-2xl border border-[#E6E0D4] dark:border-[#2E2924] bg-[#FAF8F4] dark:bg-[#141210] p-5 space-y-3">
+            <h4 className="font-serif text-lg font-bold text-[#1C1917] dark:text-[#F5F2EB]">
               {activeProfile.title}
             </h4>
             {showNepali && (
@@ -416,9 +402,9 @@ export const ArticulationGuideLab: React.FC<ArticulationGuideLabProps> = ({
               {activeProfile.englishSteps.map((step, idx) => (
                 <li
                   key={idx}
-                  className="text-xs sm:text-sm text-stone-700 dark:text-stone-300 flex items-start gap-2.5"
+                  className="text-xs sm:text-sm text-[#57534E] dark:text-[#F5F2EB] flex items-start gap-2.5"
                 >
-                  <span className="font-mono font-bold text-[#9E2A2B] dark:text-amber-400 shrink-0">
+                  <span className="font-mono font-bold text-[#9E2A2B] dark:text-[#F87171] shrink-0">
                     0{idx + 1}.
                   </span>
                   <span>{step}</span>
@@ -427,17 +413,17 @@ export const ArticulationGuideLab: React.FC<ArticulationGuideLabProps> = ({
             </ol>
 
             {showNepali && (
-              <div className="pt-2 border-t border-[#E6E0D4] dark:border-stone-800 text-xs text-stone-600 dark:text-stone-300">
-                <strong className="text-stone-900 dark:text-stone-100">नेपाली उच्चारण विधि:</strong>{' '}
+              <div className="pt-2 border-t border-[#E6E0D4] dark:border-[#2E2924] text-xs text-[#57534E] dark:text-[#F5F2EB]">
+                <strong className="text-[#1C1917] dark:text-[#F5F2EB]">नेपाली उच्चारण विधि:</strong>{' '}
                 {activeProfile.nepaliGuidance}
               </div>
             )}
           </div>
 
           {/* Target Practice Words with Model Audio & Mic Test */}
-          <div className="rounded-2xl border border-[#E6E0D4] dark:border-stone-800 bg-white dark:bg-[#1C1917] p-5 space-y-3">
-            <div className="text-xs font-bold text-stone-900 dark:text-stone-100">
-              Practice Target Words with {activeProfile.symbol} + Silent-Letter Rules
+          <div className="rounded-2xl border border-[#E6E0D4] dark:border-[#2E2924] bg-white dark:bg-[#1C1917] p-5 space-y-3">
+            <div className="text-xs font-bold text-[#1C1917] dark:text-[#F5F2EB]">
+              Words to practise with {activeProfile.symbol}
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {activeProfile.practiceWords.map((item) => {
@@ -446,28 +432,28 @@ export const ArticulationGuideLab: React.FC<ArticulationGuideLabProps> = ({
                 return (
                   <div
                     key={item.word}
-                    className="p-3.5 rounded-xl border border-[#E6E0D4] dark:border-stone-800 bg-[#FAF7F2] dark:bg-stone-900 space-y-2"
+                    className="p-3.5 rounded-xl border border-[#E6E0D4] dark:border-[#2E2924] bg-[#FAF8F4] dark:bg-[#141210] space-y-2"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div>
-                        <div className="font-serif text-base font-bold text-stone-900 dark:text-stone-100">
+                        <div className="font-serif text-base font-bold text-[#1C1917] dark:text-[#F5F2EB]">
                           {item.word}
                         </div>
-                        <div className="font-mono text-[11px] text-stone-500">
+                        <div className="font-mono text-[11px] text-[#57534E] dark:text-[#A8A29E]">
                           {item.ipa} · {item.nepali}
                         </div>
                       </div>
                       <div className="flex items-center gap-1">
                         <button
                           onClick={() => speechService.speakWord(item.word, preferredSpeechRate)}
-                          className="p-2 rounded-lg bg-stone-200 dark:bg-stone-800 text-stone-800 dark:text-stone-200 hover:bg-stone-300 cursor-pointer"
+                          className="p-2 rounded-lg bg-[#F2EEE6] dark:bg-[#1F1C18] text-[#1C1917] dark:text-[#F5F2EB] hover:bg-stone-300 cursor-pointer"
                           title="Listen 1.0x"
                         >
                           <Volume2 className="w-3.5 h-3.5" />
                         </button>
                         <button
                           onClick={() => speechService.speakWord(item.word, 0.65)}
-                          className="p-2 rounded-lg bg-stone-200 dark:bg-stone-800 text-stone-800 dark:text-stone-200 hover:bg-stone-300 cursor-pointer"
+                          className="p-2 rounded-lg bg-[#F2EEE6] dark:bg-[#1F1C18] text-[#1C1917] dark:text-[#F5F2EB] hover:bg-stone-300 cursor-pointer"
                           title="Slow 0.65x"
                         >
                           <Turtle className="w-3.5 h-3.5" />
@@ -476,7 +462,7 @@ export const ArticulationGuideLab: React.FC<ArticulationGuideLabProps> = ({
                           onClick={() => handlePracticeSpeak(item.word)}
                           disabled={recordingWord !== null}
                           className={`p-2 rounded-lg text-white cursor-pointer ${
-                            isRec ? 'bg-[#9E2A2B]' : 'bg-stone-900 dark:bg-amber-600'
+                            isRec ? 'bg-[#9E2A2B]' : 'bg-[#1C1917] dark:bg-[#F5F2EB] dark:text-[#1C1917]'
                           }`}
                           title="Record & Test"
                         >
@@ -490,19 +476,19 @@ export const ArticulationGuideLab: React.FC<ArticulationGuideLabProps> = ({
                     </div>
 
                     {item.silentNote && (
-                      <div className="text-[11px] text-[#9E2A2B] dark:text-amber-400 font-medium">
+                      <div className="text-[11px] text-[#9E2A2B] dark:text-[#F87171] font-medium">
                         Rule: {item.silentNote}
                       </div>
                     )}
 
                     {res && (
-                      <div className="text-[11px] font-mono pt-1 border-t border-[#E6E0D4] dark:border-stone-800 flex items-center justify-between">
+                      <div className="text-[11px] font-mono pt-1 border-t border-[#E6E0D4] dark:border-[#2E2924] flex items-center justify-between">
                         <span className="truncate">Heard: “{res.transcript}”</span>
                         <span
                           className={
                             res.score >= 80
-                              ? 'text-[#2D6A4F] font-bold'
-                              : 'text-[#D97706] font-bold'
+                              ? 'text-[#2D6A4F] dark:text-[#8FCDAE] font-bold'
+                              : 'text-[#B07D2E] font-bold'
                           }
                         >
                           {res.score}%

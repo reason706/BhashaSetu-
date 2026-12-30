@@ -46,9 +46,10 @@ import {
   CustomVocabItem,
   MistakeItem,
   ExamSimulationRecord,
+  SRSRating,
 } from '../types/curriculum';
 import { speechService, PronunciationResult } from '../services/speech';
-import { getMassiveLexicon } from '../data/massiveLexicon';
+import { getMassiveLexicon, type EnrichedLexiconItem } from '../data/massiveLexicon';
 import {
   shuffleWithSeed,
   NAATI_TRANSLATION_BANK,
@@ -64,6 +65,7 @@ import {
   DAILY_CHALLENGE_POOL,
 } from '../data/arenaPracticeSets';
 import { AudioShadowingTrainer } from './AudioShadowingTrainer';
+import { CardDeck } from './learn/CardDeck';
 import { MinimalPairLab } from './MinimalPairLab';
 import { WritingInterferenceLinter } from './WritingInterferenceLinter';
 import { ArticulationGuideLab } from './ArticulationGuideLab';
@@ -209,8 +211,21 @@ interface PracticeArenaViewProps {
   onOpenDailyChallenge: () => void;
   onOpenPhonetics?: () => void;
   /** Words due for review today */
-  dueWordCount?: number;
+  dueWords?: EnrichedLexiconItem[];
+  onUpdateWordSRS?: (wordId: string, rating: SRSRating) => void;
+  /** The lesson the learner is on, used as the first choice in the audio player */
+  currentLessonNumber?: number;
 }
+
+const NO_WORDS: EnrichedLexiconItem[] = [];
+
+/** Colours for an answer button once the learner has chosen */
+const answerClass = (state: 'right' | 'wrong' | null, picked: boolean) =>
+  state === 'right'
+    ? `ok ${picked ? 'animate-correct-pop' : ''}`
+    : state === 'wrong'
+    ? 'no animate-wrong-shake'
+    : '';
 
 // ============================================================================
 // DATA FOR FEATURE #2: SILENT-LETTER DETECTIVE PASSAGES
@@ -1052,7 +1067,7 @@ const EXAM_DIAGNOSTIC_QUESTIONS: ExamDiagnosticQuestion[] = [
   {
     id: 'ex-1',
     section: 'listening',
-    sectionLabel: 'Section A · Listening & Orthography Dictation',
+    sectionLabel: 'Section A · Listening',
     prompt: 'Listen to the audio prompt and choose the exact spelling of the missing word: "Please keep your stamped ___ for tax records."',
     nepaliHint: 'कृपया कर रेकर्डको लागि छाप लगाइएको रसिद राख्नुहोस्।',
     audioText: 'Please keep your stamped receipt for tax records.',
@@ -1065,7 +1080,7 @@ const EXAM_DIAGNOSTIC_QUESTIONS: ExamDiagnosticQuestion[] = [
   {
     id: 'ex-2',
     section: 'listening',
-    sectionLabel: 'Section A · Listening & Orthography Dictation',
+    sectionLabel: 'Section A · Listening',
     prompt: 'Listen and select the exact word spoken: "The bank approved our home ___ on Wednesday."',
     nepaliHint: 'बैंकले बुधबार हाम्रो घर धितो कर्जा स्वीकृत गर्यो।',
     audioText: 'The bank approved our home mortgage on Wednesday.',
@@ -1520,7 +1535,9 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
   onOpenLecture,
   onOpenDailyChallenge,
   onOpenPhonetics,
-  dueWordCount = 0,
+  dueWords = NO_WORDS,
+  onUpdateWordSRS,
+  currentLessonNumber = 1,
 }) => {
   const [activeTool, setActiveTool] = useState<ArenaToolTab | null>(initialToolTab ?? null);
   const [arenaCategoryFilter, setArenaCategoryFilter] = useState<
@@ -1671,7 +1688,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
   // --- Tool 12 State: Hands-Free Commuter Audio Mode (Podcast Player) ---
   const [commuterPlaying, setCommuterPlaying] = useState(false);
   const [commuterSource, setCommuterSource] = useState<'lecture' | 'saved' | 'mistakes'>('lecture');
-  const [commuterLectureNum, setCommuterLectureNum] = useState<number>(1);
+  const [commuterLectureNum, setCommuterLectureNum] = useState<number>(currentLessonNumber);
   const [commuterTrackIdx, setCommuterTrackIdx] = useState(0);
   const [commuterPhase, setCommuterPhase] = useState<
     'idle' | 'word-1x' | 'pause-2s' | 'word-075x' | 'sentence'
@@ -1730,6 +1747,19 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
     // Filter to core + curated root seeds (first ~320 high-value entries)
     return all.filter((w) => w.isCoreLessonWord || w.id.startsWith('lex-root-'));
   }, [lectures]);
+
+  // Review deck: words that are due come first. It is fixed until a new set is asked for,
+  // so rating a word does not move the cards around.
+  const [sheetRows, setSheetRows] = useState(25);
+  const srsDeck = useMemo(() => {
+    const dueIds = new Set(dueWords.map((w) => w.id));
+    const extra = shuffleWithSeed(
+      curatedVocabularyList.filter((w) => !dueIds.has(w.id)),
+      arenaShuffleSeed + 512
+    );
+    return dueWords.length > 0 ? dueWords.slice(0, 12) : extra.slice(0, 12);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [arenaShuffleSeed, activeTool]);
 
   // =========================================================================
   // SHUFFLED & EXPANDED PRACTICE SETS (Re-shuffled every time user opens tool)
@@ -1794,6 +1824,12 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
       options: shuffleWithSeed(drill.options, arenaShuffleSeed + 501 + idx * 23),
     }));
   }, [arenaShuffleSeed]);
+
+  // Tab 4 of the interference tool: both kinds of trap in one deck
+  const trapDrills = [
+    ...shuffledContinuousDrills.map((drill) => ({ id: drill.id, kind: 'continuous' as const, drill })),
+    ...shuffledInterferenceDrills.map((drill) => ({ id: drill.id, kind: 'direct' as const, drill })),
+  ];
 
   const shuffledConnectedSpeechItems = useMemo(() => {
     const combined = [...CONNECTED_SPEECH_ITEMS, ...EXTRA_CONNECTED_SPEECH_ITEMS];
@@ -2524,8 +2560,8 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
       id: 'srs-review',
       title: 'Spaced repetition review',
       description:
-        dueWordCount > 0
-          ? `${dueWordCount} ${dueWordCount === 1 ? 'word is' : 'words are'} ready for a quick revisit.`
+        dueWords.length > 0
+          ? `${dueWords.length} ${dueWords.length === 1 ? 'word is' : 'words are'} ready for a quick revisit.`
           : 'Go back over words you have met.',
       category: 'vocabulary',
       icon: <RotateCcw className="w-4 h-4" />,
@@ -2942,10 +2978,10 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
         </button>
         <span className="ico sm i-crim hidden sm:flex [&_svg]:!w-[18px] [&_svg]:!h-[18px]">{currentActivityMeta.icon}</span>
         <div className="min-w-0 flex-1">
-          <h1 className="serif m-0 text-[17px] md:text-xl leading-snug truncate text-[#1C1917] dark:text-[#F5F2EB]">
+          <h1 className="serif m-0 text-[17px] md:text-xl leading-snug text-[#1C1917] dark:text-[#F5F2EB]">
             {currentActivityMeta.title}
           </h1>
-          <p className="muted m-0 text-xs truncate">{currentActivityMeta.description}</p>
+          <p className="hidden md:block muted m-0 text-[13px] mt-0.5">{currentActivityMeta.description}</p>
         </div>
         <button
           type="button"
@@ -3054,20 +3090,16 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
             ];
 
           return (
-            <section className="max-w-4xl mx-auto bg-[#FFFDF9] dark:bg-[#292725] border border-[#E8E2D9] dark:border-[#3B3834] rounded-2xl p-4 sm:p-7 space-y-5">
+            <section className="max-w-4xl mx-auto card !p-4 sm:!p-7 space-y-5">
               {/* Sub-mode switcher: Word Translation Sprint vs NAATI CCL Bilingual Audio Interpreting Segments */}
-              <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#E8E2D9] dark:border-[#3B3834]">
-                <div className="inline-flex p-1 rounded-xl bg-[#F7F4EE] dark:bg-[#1E1D1B] border border-[#E8E2D9] dark:border-[#3B3834]">
+              <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#E6E0D4] dark:border-[#2E2924]">
+                <div className="seg">
                   <button
                     type="button"
                     onClick={() => setNaatiSubMode('word-sprint')}
-                    className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                      naatiSubMode === 'word-sprint'
-                        ? 'bg-[#B7332C] text-white shadow-xs'
-                        : 'text-[#6C665E] dark:text-[#BDB6AB] hover:text-[#282522]'
-                    }`}
+                    className={naatiSubMode === 'word-sprint' ? 'on' : ''}
                   >
-                    1. Word Translation Sprint (60s)
+                    Words
                   </button>
                   <button
                     type="button"
@@ -3075,18 +3107,14 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                       setNaatiRunning(false);
                       setNaatiSubMode('ccl-segments');
                     }}
-                    className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                      naatiSubMode === 'ccl-segments'
-                        ? 'bg-[#B7332C] text-white shadow-xs'
-                        : 'text-[#6C665E] dark:text-[#BDB6AB] hover:text-[#282522]'
-                    }`}
+                    className={naatiSubMode === 'ccl-segments' ? 'on' : ''}
                   >
-                    2. CCL Dialogue Segment Interpreting
+                    Dialogue
                   </button>
                 </div>
 
                 {naatiSubMode === 'word-sprint' && naatiMissedOnlyMode && (
-                  <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#F8E9E5] text-[#B7332C] text-[11px] font-semibold">
+                  <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#F8E7E3] text-[#9E2A2B] dark:text-[#F87171] text-[11px] font-semibold">
                     <span>Practicing {naatiMissedIds.length} Missed Words</span>
                     <button
                       type="button"
@@ -3103,10 +3131,10 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                 <div className="space-y-5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-[#B7332C] dark:text-[#F0A59B]">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-[#9E2A2B] dark:text-[#F87171]">
                         {currentCclSegment.domain} · {currentCclSegment.direction}
                       </span>
-                      <h3 className="font-serif text-lg sm:text-xl font-medium text-[#282522] dark:text-[#F1ECE4] mt-0.5">
+                      <h3 className="font-serif text-lg sm:text-xl font-medium text-[#1C1917] dark:text-[#F5F2EB] mt-0.5">
                         {currentCclSegment.speakerRole}
                       </h3>
                     </div>
@@ -3124,8 +3152,8 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                           }}
                           className={`w-8 h-8 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
                             cclSegmentIdx % NAATI_CCL_DIALOGUE_SEGMENTS.length === idx
-                              ? 'bg-[#B7332C] text-white border-[#B7332C]'
-                              : 'bg-[#F7F4EE] dark:bg-[#1E1D1B] border-[#E8E2D9] dark:border-[#3B3834] text-[#6C665E]'
+                              ? 'bg-[#9E2A2B] text-white border-[#9E2A2B]'
+                              : 'bg-[#FAF8F4] dark:bg-[#141210] border-[#E6E0D4] dark:border-[#2E2924] text-[#57534E] dark:text-[#A8A29E]'
                           }`}
                         >
                           S{idx + 1}
@@ -3135,10 +3163,10 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                   </div>
 
                   {/* Step 1: Listen to Chime + Source Segment */}
-                  <div className="p-5 rounded-2xl bg-[#F7F4EE] dark:bg-[#1E1D1B] border border-[#E8E2D9] dark:border-[#3B3834] space-y-4">
+                  <div className="p-5 rounded-2xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#2E2924] space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-[#282522] dark:text-[#F1ECE4]">
-                        Step 1: Listen to Dialogue Segment & Take Interpreting Notes
+                      <span className="text-xs font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
+                        1. Listen and take notes
                       </span>
                       <div className="flex items-center gap-2">
                         <button
@@ -3148,10 +3176,10 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                               rate: 0.9,
                             })
                           }
-                          className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-[#B7332C] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                          className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-[#9E2A2B] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                         >
                           <Volume2 className="w-3.5 h-3.5" />
-                          <span>Play Segment (0.9×)</span>
+                          <span>Play</span>
                         </button>
                         <button
                           type="button"
@@ -3160,16 +3188,16 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                               rate: 0.65,
                             })
                           }
-                          className="min-h-[38px] px-3 py-1.5 rounded-xl bg-[#FFFDF9] dark:bg-[#292725] border border-[#E8E2D9] dark:border-[#3B3834] text-xs font-semibold text-[#282522] dark:text-[#F1ECE4] inline-flex items-center gap-1.5 cursor-pointer"
+                          className="min-h-[38px] px-3 py-1.5 rounded-xl bg-[#FFFFFF] dark:bg-[#1A1714] border border-[#E6E0D4] dark:border-[#2E2924] text-xs font-semibold text-[#1C1917] dark:text-[#F5F2EB] inline-flex items-center gap-1.5 cursor-pointer"
                         >
-                          <Turtle className="w-3.5 h-3.5 text-[#A27635]" />
-                          <span>0.65× Slow</span>
+                          <Turtle className="w-3.5 h-3.5 text-[#B07D2E]" />
+                          <span>Slow</span>
                         </button>
                       </div>
                     </div>
 
                     <p
-                      className={`text-base sm:text-lg font-medium text-[#282522] dark:text-[#F1ECE4] leading-relaxed ${
+                      className={`text-base sm:text-lg font-medium text-[#1C1917] dark:text-[#F5F2EB] leading-relaxed ${
                         currentCclSegment.direction === 'NE → EN'
                           ? 'font-nepali'
                           : 'font-serif'
@@ -3179,9 +3207,9 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                     </p>
 
                     {/* Key Silent-Letter & Domain Terms with Instant Phonetics Popover */}
-                    <div className="pt-2 border-t border-[#E8E2D9] dark:border-[#3B3834] flex flex-wrap items-center gap-2">
-                      <span className="text-[11px] font-semibold text-[#79736D] dark:text-[#A69F96]">
-                        Key Segment Terms (tap for IPA):
+                    <div className="pt-2 border-t border-[#E6E0D4] dark:border-[#2E2924] flex flex-wrap items-center gap-2">
+                      <span className="text-[11px] font-semibold text-[#6E685F] dark:text-[#A8A29E]">
+                        Key words (tap to see the sounds)
                       </span>
                       {currentCclSegment.keyTerms.map((kt) => (
                         <WordPhoneticsPopover
@@ -3192,9 +3220,9 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                           silentRule={kt.silentNote}
                           preferredSpeechRate={preferredSpeechRate}
                         >
-                          <span className="px-2.5 py-1 rounded-lg bg-[#FFFDF9] dark:bg-[#292725] border border-[#E8E2D9] dark:border-[#3B3834] hover:border-[#B7332C] text-xs font-semibold text-[#282522] dark:text-[#F1ECE4] inline-flex items-center gap-1.5">
+                          <span className="px-2.5 py-1 rounded-lg bg-[#FFFFFF] dark:bg-[#1A1714] border border-[#E6E0D4] dark:border-[#2E2924] hover:border-[#9E2A2B] text-xs font-semibold text-[#1C1917] dark:text-[#F5F2EB] inline-flex items-center gap-1.5">
                             <span>{kt.english}</span>
-                            <span className="font-ipa text-[11px] text-[#B7332C] dark:text-[#F0A59B]">
+                            <span className="font-ipa text-[11px] text-[#9E2A2B] dark:text-[#F87171]">
                               {kt.ipa}
                             </span>
                           </span>
@@ -3205,16 +3233,16 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
 
                   {/* Step 2: Notepad / Voice Interpreting Attempt */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="p-4 rounded-2xl bg-[#FFFDF9] dark:bg-[#292725] border border-[#E8E2D9] dark:border-[#3B3834] space-y-2.5">
-                      <label className="block text-xs font-semibold text-[#282522] dark:text-[#F1ECE4]">
-                        Step 2: Quick Interpreting Scratchpad / Translation Draft
+                    <div className="p-4 rounded-2xl bg-[#FFFFFF] dark:bg-[#1A1714] border border-[#E6E0D4] dark:border-[#2E2924] space-y-2.5">
+                      <label className="block text-xs font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
+                        2. Your version
                       </label>
                       <textarea
                         rows={3}
                         value={cclUserNotes}
                         onChange={(e) => setCclUserNotes(e.target.value)}
                         placeholder="Jot down numbers, medical/legal terms, or your target translation..."
-                        className="w-full p-3 rounded-xl bg-[#F7F4EE] dark:bg-[#1E1D1B] border border-[#E8E2D9] dark:border-[#3B3834] text-xs text-[#282522] dark:text-[#F1ECE4] focus:outline-none focus:border-[#B7332C]"
+                        className="w-full p-3 rounded-xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#2E2924] text-xs text-[#1C1917] dark:text-[#F5F2EB] focus:outline-none focus:border-[#9E2A2B]"
                       />
                       <div className="flex flex-wrap items-center gap-2">
                         <button
@@ -3240,35 +3268,35 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                           }}
                           className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
                             cclListening
-                              ? 'bg-[#A27635] text-white animate-pulse'
-                              : 'bg-[#282522] dark:bg-[#F1ECE4] text-white dark:text-[#282522]'
+                              ? 'bg-[#B07D2E] text-white animate-pulse'
+                              : 'bg-[#1C1917] dark:bg-[#F5F2EB] text-white dark:text-[#1C1917]'
                           }`}
                         >
                           <Mic className="w-3.5 h-3.5" />
                           <span>
-                            {cclListening ? 'Listening...' : 'Speak English Delivery'}
+                            {cclListening ? 'Listening...' : 'Say it in English'}
                           </span>
                         </button>
 
                         <button
                           type="button"
                           onClick={() => setCclRevealed((r) => !r)}
-                          className="min-h-[40px] px-3.5 py-2 rounded-xl border border-[#E8E2D9] dark:border-[#3B3834] text-xs font-semibold text-[#B7332C] dark:text-[#F0A59B] cursor-pointer"
+                          className="min-h-[40px] px-3.5 py-2 rounded-xl border border-[#E6E0D4] dark:border-[#2E2924] text-xs font-semibold text-[#9E2A2B] dark:text-[#F87171] cursor-pointer"
                         >
-                          {cclRevealed ? 'Hide Reference' : 'Reveal Reference Interpretation'}
+                          {cclRevealed ? 'Hide the answer' : 'Show the answer'}
                         </button>
                       </div>
                     </div>
 
-                    <div className="p-4 rounded-2xl bg-[#F7F4EE] dark:bg-[#1E1D1B] border border-[#E8E2D9] dark:border-[#3B3834] flex flex-col justify-between space-y-3">
+                    <div className="p-4 rounded-2xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#2E2924] flex flex-col justify-between space-y-3">
                       <div>
-                        <div className="text-xs font-semibold text-[#3C705D] dark:text-emerald-400 mb-1">
-                          Step 3: Reference Bilingual Interpretation
+                        <div className="text-xs font-semibold text-[#2D6A4F] dark:text-[#8FCDAE] mb-1">
+                          3. Model answer
                         </div>
                         {cclRevealed ? (
                           <div className="space-y-2">
                             <p
-                              className={`text-sm font-medium text-[#282522] dark:text-[#F1ECE4] leading-relaxed ${
+                              className={`text-sm font-medium text-[#1C1917] dark:text-[#F5F2EB] leading-relaxed ${
                                 currentCclSegment.direction === 'EN → NE'
                                   ? 'font-nepali'
                                   : ''
@@ -3277,8 +3305,8 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                               “{currentCclSegment.referenceTargetText}”
                             </p>
                             {cclVoiceResult && (
-                              <div className="p-2.5 rounded-xl bg-[#FFFDF9] dark:bg-[#292725] border border-[#E8E2D9] dark:border-[#3B3834] text-xs">
-                                <span className="font-semibold text-[#3C705D]">
+                              <div className="p-2.5 rounded-xl bg-[#FFFFFF] dark:bg-[#1A1714] border border-[#E6E0D4] dark:border-[#2E2924] text-xs">
+                                <span className="font-semibold text-[#2D6A4F] dark:text-[#8FCDAE]">
                                   Voice Score: {cclVoiceResult.score}%
                                 </span>{' '}
                                 — Heard: “{cclVoiceResult.transcript}”
@@ -3286,13 +3314,13 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                             )}
                           </div>
                         ) : (
-                          <p className="text-xs text-[#79736D] dark:text-[#A69F96]">
-                            Listen to the segment, practice interpreting aloud or in your scratchpad, then click “Reveal Reference Interpretation” to verify accuracy.
+                          <p className="text-xs text-[#6E685F] dark:text-[#A8A29E]">
+                            Say or write your version first, then press “Show the answer”.
                           </p>
                         )}
                       </div>
 
-                      <div className="flex items-center justify-between pt-2 border-t border-[#E8E2D9] dark:border-[#3B3834]">
+                      <div className="flex items-center justify-between pt-2 border-t border-[#E6E0D4] dark:border-[#2E2924]">
                         <button
                           type="button"
                           onClick={() => {
@@ -3303,9 +3331,9 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                             setCclRevealed(false);
                             setCclVoiceResult(null);
                           }}
-                          className="text-xs font-semibold text-[#6C665E] hover:text-[#282522] cursor-pointer"
+                          className="text-xs font-semibold text-[#57534E] dark:text-[#A8A29E] hover:text-[#1C1917] cursor-pointer"
                         >
-                          ← Prev Segment
+                          ← Back
                         </button>
                         <button
                           type="button"
@@ -3316,9 +3344,9 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                             setCclRevealed(false);
                             setCclVoiceResult(null);
                           }}
-                          className="px-3.5 py-1.5 rounded-xl bg-[#B7332C] text-white text-xs font-semibold cursor-pointer"
+                          className="px-3.5 py-1.5 rounded-xl bg-[#9E2A2B] text-white text-xs font-semibold cursor-pointer"
                         >
-                          Next Segment →
+                          Next →
                         </button>
                       </div>
                     </div>
@@ -3327,7 +3355,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
               ) : (
                 <>
                   {/* Top Controls: Direction, Mobile Bottom-Sheet Domain Selector, and 60s Timer Challenge Bar */}
-                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-4 border-b border-[#E8E2D9] dark:border-[#3B3834]">
+                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-4 border-b border-[#E6E0D4] dark:border-[#2E2924]">
                     <div className="flex flex-wrap items-center gap-2">
                       {(
                         [
@@ -3344,11 +3372,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                             setNaatiIdx(0);
                             setNaatiPicked(null);
                           }}
-                          className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
-                            naatiDirection === dir.id
-                              ? 'bg-[#B7332C] text-white border-[#B7332C]'
-                              : 'bg-[#F7F4EE] dark:bg-[#1E1D1B] border-[#E8E2D9] dark:border-[#3B3834] text-[#6C665E] dark:text-[#BDB6AB]'
-                          }`}
+                          className={`pill ${naatiDirection === dir.id ? 'on' : ''}`}
                         >
                           {dir.label}
                         </button>
@@ -3367,7 +3391,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                         options={[
                           {
                             value: 'ALL',
-                            label: 'All NAATI Domains',
+                            label: 'All topics',
                             badge: `${naatiQuestionDeck.length} words`,
                             sub: 'Healthcare, Legal, Immigration, Finance, Housing & Workplace',
                           },
@@ -3409,10 +3433,10 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                     <div className="flex flex-wrap items-center gap-2">
                       {(
                         [
-                          { sec: 60 as const, label: '⏱ 60s Challenge' },
-                          { sec: 30 as const, label: '⚡ 30s Blitz' },
-                          { sec: 90 as const, label: '🏃 90s Marathon' },
-                          { sec: 0 as const, label: 'Untimed Set' },
+                          { sec: 60 as const, label: '60 seconds' },
+                          { sec: 30 as const, label: '30 seconds' },
+                          { sec: 90 as const, label: '90 seconds' },
+                          { sec: 0 as const, label: 'No timer' },
                         ]
                       ).map((mode) => {
                         const isSelected =
@@ -3423,11 +3447,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                             key={mode.sec}
                             type="button"
                             onClick={() => handleStartNaatiTimed(mode.sec, false)}
-                            className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
-                              isSelected
-                                ? 'bg-[#3C705D] text-white border-[#3C705D]'
-                                : 'bg-[#F7F4EE] dark:bg-[#1E1D1B] border-[#E8E2D9] dark:border-[#3B3834] text-[#282522] dark:text-[#F1ECE4] hover:border-[#B7332C]'
-                            }`}
+                            className={`pill ${isSelected ? 'on' : ''}`}
                           >
                             {mode.label}
                           </button>
@@ -3439,13 +3459,13 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                   {/* Live Score, Streak & Countdown Progress Strip */}
                   <div className="space-y-2">
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
-                      <div className="p-3 rounded-xl bg-[#F7F4EE] dark:bg-[#1E1D1B] border border-[#E8E2D9] dark:border-[#3B3834] flex items-center justify-between">
-                        <span className="text-[#79736D] dark:text-[#A69F96]">Timer</span>
+                      <div className="p-3 rounded-xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#2E2924] flex items-center justify-between">
+                        <span className="text-[#6E685F] dark:text-[#A8A29E]">Timer</span>
                         <span
                           className={`font-ipa font-bold text-sm ${
                             naatiRunning && naatiSecondsLeft <= 10
-                              ? 'text-[#B7332C] animate-pulse'
-                              : 'text-[#282522] dark:text-[#F1ECE4]'
+                              ? 'text-[#9E2A2B] dark:text-[#F87171] animate-pulse'
+                              : 'text-[#1C1917] dark:text-[#F5F2EB]'
                           }`}
                         >
                           {naatiTimerDuration > 0
@@ -3455,21 +3475,21 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                             : 'Untimed'}
                         </span>
                       </div>
-                      <div className="p-3 rounded-xl bg-[#F7F4EE] dark:bg-[#1E1D1B] border border-[#E8E2D9] dark:border-[#3B3834] flex items-center justify-between">
-                        <span className="text-[#79736D] dark:text-[#A69F96]">Score</span>
-                        <span className="font-ipa font-bold text-sm text-[#3C705D] dark:text-emerald-400">
-                          {naatiStats.correct} / {naatiStats.total} ({accuracy}%)
+                      <div className="p-3 rounded-xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#2E2924] flex items-center justify-between">
+                        <span className="text-[#6E685F] dark:text-[#A8A29E]">Score</span>
+                        <span className="font-ipa font-bold text-sm text-[#2D6A4F] dark:text-[#8FCDAE]">
+                          {naatiStats.correct} / {naatiStats.total} 
                         </span>
                       </div>
-                      <div className="p-3 rounded-xl bg-[#F7F4EE] dark:bg-[#1E1D1B] border border-[#E8E2D9] dark:border-[#3B3834] flex items-center justify-between">
-                        <span className="text-[#79736D] dark:text-[#A69F96]">Streak</span>
-                        <span className="font-ipa font-bold text-sm text-[#A27635] dark:text-amber-300">
-                          {naatiStats.streak} 🔥 (Best {naatiStats.bestStreak})
+                      <div className="p-3 rounded-xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#2E2924] flex items-center justify-between">
+                        <span className="text-[#6E685F] dark:text-[#A8A29E]">Streak</span>
+                        <span className="font-ipa font-bold text-sm text-[#B07D2E] dark:text-amber-300">
+                          {naatiStats.streak} (best {naatiStats.bestStreak})
                         </span>
                       </div>
-                      <div className="p-3 rounded-xl bg-[#F7F4EE] dark:bg-[#1E1D1B] border border-[#E8E2D9] dark:border-[#3B3834] flex items-center justify-between">
-                        <span className="text-[#79736D] dark:text-[#A69F96]">Question</span>
-                        <span className="font-ipa font-bold text-sm text-[#282522] dark:text-[#F1ECE4]">
+                      <div className="p-3 rounded-xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#2E2924] flex items-center justify-between">
+                        <span className="text-[#6E685F] dark:text-[#A8A29E]">Question</span>
+                        <span className="font-ipa font-bold text-sm text-[#1C1917] dark:text-[#F5F2EB]">
                           #{(naatiIdx % Math.max(1, naatiQuestionDeck.length)) + 1} of{' '}
                           {naatiQuestionDeck.length}
                         </span>
@@ -3477,10 +3497,10 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                     </div>
 
                     {naatiRunning && naatiTimerDuration > 0 && (
-                      <div className="w-full h-2 rounded-full bg-[#E8E2D9] dark:bg-[#3B3834] overflow-hidden">
+                      <div className="w-full h-2 rounded-full bg-[#E6E0D4] dark:bg-[#2E2924] overflow-hidden">
                         <div
                           className={`h-full transition-all duration-500 ${
-                            naatiSecondsLeft <= 10 ? 'bg-[#B7332C]' : 'bg-[#3C705D]'
+                            naatiSecondsLeft <= 10 ? 'bg-[#9E2A2B]' : 'bg-[#2D6A4F]'
                           }`}
                           style={{
                             width: `${Math.max(
@@ -3495,29 +3515,29 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
 
                   {/* Timed Challenge Complete Summary + End-of-Round Mistake Review */}
                   {naatiFinished ? (
-                    <div className="p-6 sm:p-8 rounded-2xl bg-[#F7F4EE] dark:bg-[#1E1D1B] border border-[#E8E2D9] dark:border-[#3B3834] text-center space-y-4">
-                      <div className="w-14 h-14 rounded-2xl bg-[#E8F1EB] text-[#3C705D] flex items-center justify-center mx-auto">
+                    <div className="p-6 sm:p-8 rounded-2xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#2E2924] text-center space-y-4">
+                      <div className="w-14 h-14 rounded-2xl bg-[#E3EFE8] text-[#2D6A4F] dark:text-[#8FCDAE] flex items-center justify-center mx-auto">
                         <Award className="w-8 h-8" />
                       </div>
-                      <div className="text-xs font-semibold uppercase tracking-wider text-[#3C705D]">
+                      <div className="text-xs font-semibold uppercase tracking-wider text-[#2D6A4F] dark:text-[#8FCDAE]">
                         {naatiTimerDuration}-Second NAATI Translation Challenge Complete!
                       </div>
-                      <h3 className="font-serif text-2xl sm:text-3xl font-medium text-[#282522] dark:text-[#F1ECE4]">
+                      <h3 className="font-serif text-2xl sm:text-3xl font-medium text-[#1C1917] dark:text-[#F5F2EB]">
                         {naatiStats.correct} Correct Translations ({accuracy}% Accuracy)
                       </h3>
-                      <p className="text-xs text-[#79736D] dark:text-[#A69F96]">
+                      <p className="text-xs text-[#6E685F] dark:text-[#A8A29E]">
                         Best Streak: <strong>{naatiStats.bestStreak} in a row</strong> · Questions
                         Attempted: <strong>{naatiStats.total}</strong>
                       </p>
 
                       {/* End-of-Round Mistake Review */}
                       {naatiMissedIds.length > 0 && (
-                        <div className="max-w-lg mx-auto p-4 rounded-xl bg-[#FFFDF9] dark:bg-[#292725] border border-[#E8E2D9] dark:border-[#3B3834] text-left space-y-2.5">
+                        <div className="max-w-lg mx-auto p-4 rounded-xl bg-[#FFFFFF] dark:bg-[#1A1714] border border-[#E6E0D4] dark:border-[#2E2924] text-left space-y-2.5">
                           <div className="flex items-center justify-between">
-                            <span className="text-xs font-bold text-[#B7332C] dark:text-[#F0A59B]">
+                            <span className="text-xs font-bold text-[#9E2A2B] dark:text-[#F87171]">
                               Missed Words This Round ({naatiMissedIds.length})
                             </span>
-                            <span className="text-[11px] text-[#79736D]">
+                            <span className="text-[11px] text-[#6E685F] dark:text-[#A8A29E]">
                               Tap any word for IPA & audio
                             </span>
                           </div>
@@ -3533,7 +3553,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                                 example={item.contextSentence}
                                 preferredSpeechRate={preferredSpeechRate}
                               >
-                                <span className="px-2.5 py-1 rounded-lg bg-[#F8E9E5] dark:bg-red-950/40 text-[#B7332C] dark:text-red-300 text-xs font-semibold">
+                                <span className="px-2.5 py-1 rounded-lg bg-[#F8E7E3] dark:bg-red-950/40 text-[#9E2A2B] dark:text-red-300 text-xs font-semibold">
                                   {item.english} ({item.nepali})
                                 </span>
                               </WordPhoneticsPopover>
@@ -3549,7 +3569,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                             onClick={() =>
                               handleStartNaatiTimed(naatiTimerDuration || 60, true)
                             }
-                            className="px-5 py-2.5 rounded-xl bg-[#282522] dark:bg-[#F1ECE4] text-white dark:text-[#282522] text-xs font-semibold inline-flex items-center gap-2 cursor-pointer"
+                            className="px-5 py-2.5 rounded-xl bg-[#1C1917] dark:bg-[#F5F2EB] text-white dark:text-[#1C1917] text-xs font-semibold inline-flex items-center gap-2 cursor-pointer"
                           >
                             <Zap className="w-4 h-4 text-amber-400" />
                             <span>Practice Missed Words Only ({naatiMissedIds.length})</span>
@@ -3560,7 +3580,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                           onClick={() =>
                             handleStartNaatiTimed(naatiTimerDuration || 60, false)
                           }
-                          className="px-5 py-2.5 rounded-xl bg-[#B7332C] text-white text-xs font-semibold inline-flex items-center gap-2 cursor-pointer"
+                          className="px-5 py-2.5 rounded-xl bg-[#9E2A2B] text-white text-xs font-semibold inline-flex items-center gap-2 cursor-pointer"
                         >
                           <RotateCcw className="w-4 h-4" />
                           <span>New Shuffled {naatiTimerDuration || 60}s Challenge</span>
@@ -3568,7 +3588,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                         <button
                           type="button"
                           onClick={() => handleStartNaatiTimed(0, false)}
-                          className="px-4 py-2.5 rounded-xl bg-[#FFFDF9] dark:bg-[#292725] border border-[#E8E2D9] dark:border-[#3B3834] text-xs font-semibold text-[#282522] dark:text-[#F1ECE4] cursor-pointer"
+                          className="px-4 py-2.5 rounded-xl bg-[#FFFFFF] dark:bg-[#1A1714] border border-[#E6E0D4] dark:border-[#2E2924] text-xs font-semibold text-[#1C1917] dark:text-[#F5F2EB] cursor-pointer"
                         >
                           Untimed Practice
                         </button>
@@ -3576,9 +3596,9 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                     </div>
                   ) : (
                     currentQ && (
-                      <div className="p-5 sm:p-7 rounded-2xl bg-[#F7F4EE] dark:bg-[#302E2B] border border-[#E8E2D9] dark:border-[#45413C] space-y-5">
+                      <div className="p-5 sm:p-7 rounded-2xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#3A332D] space-y-5">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-[10px] font-semibold uppercase tracking-[1px] px-2.5 py-1 rounded-full bg-[#F6EEDF] text-[#946B31]">
+                          <span className="text-[10px] font-semibold uppercase tracking-[1px] px-2.5 py-1 rounded-full bg-[#F5EBD6] text-[#6B4D1E]">
                             {currentQ.target.domainLabel} ·{' '}
                             {currentQ.mode === 'en-to-ne'
                               ? 'TRANSLATE ENGLISH → NEPALI'
@@ -3595,7 +3615,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                                     naatiMissedOnlyMode
                                   )
                                 }
-                                className="px-3 py-1.5 rounded-xl bg-[#B7332C] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                                className="px-3 py-1.5 rounded-xl bg-[#9E2A2B] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                               >
                                 <Timer className="w-3.5 h-3.5" />
                                 <span>Start {naatiTimerDuration}s Timer</span>
@@ -3608,17 +3628,17 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                                   rate: preferredSpeechRate,
                                 })
                               }
-                              className="px-3 py-1.5 rounded-xl bg-[#FFFDF9] dark:bg-[#292725] border border-[#E8E2D9] dark:border-[#45413C] text-xs font-semibold text-[#B7332C] dark:text-[#F0A59B] inline-flex items-center gap-1.5 cursor-pointer"
+                              className="px-3 py-1.5 rounded-xl bg-[#FFFFFF] dark:bg-[#1A1714] border border-[#E6E0D4] dark:border-[#3A332D] text-xs font-semibold text-[#9E2A2B] dark:text-[#F87171] inline-flex items-center gap-1.5 cursor-pointer"
                             >
                               <Volume2 className="w-3.5 h-3.5" />
-                              <span>Hear English</span>
+                              <span>Hear it</span>
                             </button>
                           </div>
                         </div>
 
                         <div className="space-y-1.5">
                           <div
-                            className={`text-2xl sm:text-3xl font-semibold text-[#282522] dark:text-[#F1ECE4] ${
+                            className={`text-2xl sm:text-3xl font-semibold text-[#1C1917] dark:text-[#F5F2EB] ${
                               currentQ.mode === 'ne-to-en' ? 'font-nepali' : 'font-serif'
                             }`}
                           >
@@ -3636,11 +3656,11 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                               currentQ.promptWord
                             )}
                           </div>
-                          <div className="font-ipa text-xs text-[#79736D] dark:text-[#A69F96]">
+                          <div className="font-ipa text-xs text-[#6E685F] dark:text-[#A8A29E]">
                             {currentQ.promptSub}
                           </div>
                           {currentQ.mode === 'en-to-ne' && (
-                            <p className="text-xs text-[#6C665E] dark:text-[#BDB6AB] italic pt-1">
+                            <p className="text-xs text-[#57534E] dark:text-[#A8A29E] italic pt-1">
                               “{currentQ.target.contextSentence}”
                             </p>
                           )}
@@ -3651,18 +3671,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                           {currentQ.options.map((opt, optIdx) => {
                             const isPicked = naatiPicked === opt;
                             const isRight = opt === currentQ.correctAnswer;
-                            let optStyle =
-                              'bg-[#FFFDF9] dark:bg-[#292725] border-[#E8E2D9] dark:border-[#48433E] text-[#282522] dark:text-[#F1ECE4] hover:border-[#B7332C]';
-                            if (naatiPicked !== null) {
-                              if (isRight) {
-                                optStyle = `bg-[#EAF2EB] dark:bg-emerald-950/60 border-[#3C705D] text-[#355B3C] dark:text-emerald-300 font-semibold ring-1 ring-[#3C705D] ${
-                                  isPicked ? 'animate-correct-pop' : ''
-                                }`;
-                              } else if (isPicked) {
-                                optStyle =
-                                  'bg-[#F8E9E5] dark:bg-red-950/50 border-[#B7332C] text-[#943E36] dark:text-red-300 line-through animate-wrong-shake';
-                              }
-                            }
+                            const optStyle = answerClass(naatiPicked !== null ? (isRight ? 'right' : isPicked ? 'wrong' : null) : null, isPicked);
 
                             return (
                               <button
@@ -3670,18 +3679,18 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                                 type="button"
                                 disabled={naatiPicked !== null}
                                 onClick={() => handlePickNaatiOption(opt)}
-                                className={`min-h-[3rem] px-[1rem] py-[0.75rem] rounded-xl border text-left text-xs sm:text-sm transition-all flex items-center justify-between gap-2 cursor-pointer ${
+                                className={`opt w-full ${
                                   currentQ.mode === 'en-to-ne' ? 'font-nepali' : ''
                                 } ${optStyle}`}
                               >
                                 <span className="inline-flex items-center gap-2">
-                                  <kbd className="hidden sm:inline-flex items-center justify-center w-5 h-5 rounded bg-[#F7F4EE] dark:bg-[#1E1D1B] border border-[#E8E2D9] dark:border-[#3B3834] font-ipa text-[0.625rem] text-[#79736D] shrink-0">
+                                  <kbd className="hidden sm:inline-flex items-center justify-center w-5 h-5 rounded bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#2E2924] font-ipa text-[0.625rem] text-[#6E685F] dark:text-[#A8A29E] shrink-0">
                                     {optIdx + 1}
                                   </kbd>
                                   <span>{opt}</span>
                                 </span>
                                 {naatiPicked !== null && isRight && (
-                                  <CheckCircle2 className="w-4 h-4 text-[#3C705D] shrink-0" />
+                                  <CheckCircle2 className="w-4 h-4 text-[#2D6A4F] dark:text-[#8FCDAE] shrink-0" />
                                 )}
                               </button>
                             );
@@ -3690,19 +3699,19 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
 
                         {/* Instant Coaching & Next Button (in Untimed Mode) */}
                         {naatiPicked !== null && (
-                          <div className="p-4 rounded-xl bg-[#FFFDF9] dark:bg-[#292725] border border-[#E8E2D9] dark:border-[#45413C] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                          <div className="p-4 rounded-xl bg-[#FFFFFF] dark:bg-[#1A1714] border border-[#E6E0D4] dark:border-[#3A332D] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                             <div className="space-y-1 text-xs">
-                              <div className="font-semibold text-[#282522] dark:text-[#F1ECE4]">
+                              <div className="font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
                                 {currentQ.target.english}{' '}
-                                <span className="font-ipa font-normal text-[#79736D]">
+                                <span className="font-ipa font-normal text-[#6E685F] dark:text-[#A8A29E]">
                                   {currentQ.target.ipa}
                                 </span>{' '}
                                 ={' '}
-                                <span className="font-nepali text-[#3C705D] dark:text-emerald-400">
+                                <span className="font-nepali text-[#2D6A4F] dark:text-[#8FCDAE]">
                                   {currentQ.target.nepali}
                                 </span>
                               </div>
-                              <div className="text-[#79736D] dark:text-[#A69F96]">
+                              <div className="text-[#6E685F] dark:text-[#A8A29E]">
                                 “{currentQ.target.contextSentence}” ({currentQ.target.nepaliSentence})
                               </div>
                             </div>
@@ -3714,7 +3723,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                                   setNaatiIdx((i) => i + 1);
                                   setNaatiPicked(null);
                                 }}
-                                className="px-4 py-2 rounded-xl bg-[#B7332C] text-white text-xs font-semibold shrink-0 cursor-pointer"
+                                className="px-4 py-2 rounded-xl bg-[#9E2A2B] text-white text-xs font-semibold shrink-0 cursor-pointer"
                               >
                                 Next word →
                               </button>
@@ -3735,18 +3744,8 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
       {/* =================================================================== */}
       {activeTool === 'detective' && (
         <section className="card p-6 space-y-6">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-[#E7E0D6] dark:border-[#2E2924]">
-            <div>
-              <div className="text-xs font-semibold text-[#9E2A2B] dark:text-[#F87171]">
-                Interactive Orthography Reading Game · {shuffledDetectivePassages.length} Shuffled Cases
-              </div>
-              <h2 className="text-xl font-semibold text-[#1C1917] dark:text-[#F5F2EB] mt-0.5">
-                Silent-Letter Detective — Tap Every Word with a Hidden Silent Letter!
-              </h2>
-              <p className="text-xs sm:text-sm text-[#57534E] dark:text-[#A8A29E] mt-0.5">
-                Read the paragraph carefully and tap every word that contains a silent consonant or vowel. Finding a target word plays its pronunciation and reveals its phonics rule!
-              </p>
-            </div>
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-[#E6E0D4] dark:border-[#2E2924]">
+            <p className="text-sm md:text-[15px] leading-relaxed max-w-[62ch] text-[#57534E] dark:text-[#A8A29E]">Tap every word that has a letter you don’t say. You hear each one you find.</p>
 
             <div className="flex flex-wrap items-center gap-2">
               {shuffledDetectivePassages.map((p, idx) => (
@@ -3759,11 +3758,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                     setWrongTokenIndices([]);
                     setSelectedTokenDetail(null);
                   }}
-                  className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer ${
-                    detectivePassageIdx % shuffledDetectivePassages.length === idx
-                      ? 'bg-[#9E2A2B] text-white border-[#9E2A2B]'
-                      : 'bg-[#FAF7F2] dark:bg-[#141210] border-[#E7E0D6] dark:border-[#2E2924]'
-                  }`}
+                  className={`pill ${detectivePassageIdx % shuffledDetectivePassages.length === idx ? 'on' : ''}`}
                 >
                   Set 0{idx + 1} {detectiveSolvedIds.includes(p.id) ? '✓' : ''}
                 </button>
@@ -3776,23 +3771,23 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
               {currentPassage.title} ({currentPassage.level})
             </span>
             <span className="font-ipa font-semibold text-[#9E2A2B] dark:text-[#F87171]">
-              Silent-Letter Words Found: {foundSilentTokenIndices.length} / {totalSilentInPassage}
+              Found {foundSilentTokenIndices.length} / {totalSilentInPassage}
             </span>
           </div>
 
           {/* Interactive Clickable Passage Box */}
-          <div className="p-6 rounded-2xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] leading-loose flex flex-wrap gap-2">
+          <div className="p-6 rounded-2xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#2E2924] leading-loose flex flex-wrap gap-2">
             {currentPassage.tokens.map((tok, idx) => {
               const isFound = foundSilentTokenIndices.includes(idx);
               const isWrong = wrongTokenIndices.includes(idx);
               let tokenClass =
-                'bg-white dark:bg-[#1F1C18] border-[#E7E0D6] dark:border-[#2E2924] text-[#1C1917] dark:text-[#F5F2EB] hover:border-[#9E2A2B]';
+                'bg-white dark:bg-[#1F1C18] border-[#E6E0D4] dark:border-[#2E2924] text-[#1C1917] dark:text-[#F5F2EB] hover:border-[#9E2A2B]';
               if (isFound) {
                 tokenClass =
-                  'bg-emerald-100 dark:bg-emerald-950/60 border-[#2D6A4F] text-[#2D6A4F] dark:text-emerald-300 font-bold ring-1 ring-[#2D6A4F] animate-correct-pop';
+                  'bg-[#E3EFE8] dark:bg-[#15271E] border-[#2D6A4F] text-[#2D6A4F] dark:text-[#8FCDAE] font-bold ring-1 ring-[#2D6A4F] animate-correct-pop';
               } else if (isWrong) {
                 tokenClass =
-                  'bg-stone-200/70 dark:bg-stone-800/60 border-stone-300 text-[#57534E] opacity-60 animate-wrong-shake';
+                  'bg-[#F2EEE6] dark:bg-[#1F1C18] border-[#DFD7C8] text-[#57534E] dark:text-[#A8A29E] opacity-60 animate-wrong-shake';
               }
 
               return (
@@ -3810,7 +3805,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
 
           {/* Discovered Word Phonics Card */}
           {selectedTokenDetail && (
-            <div className="p-4 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-300 dark:border-emerald-800 flex flex-wrap items-center justify-between gap-4">
+            <div className="p-4 rounded-xl bg-[#E3EFE8] dark:bg-[#15271E] border border-[#A9CDB9] dark:border-[#2B5A45] flex flex-wrap items-center justify-between gap-4">
               <div className="space-y-1 text-xs">
                 <div className="flex items-center gap-2">
                   <span className="text-lg font-bold text-[#1C1917] dark:text-[#F5F2EB]">
@@ -3820,13 +3815,13 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                     {selectedTokenDetail.ipa}
                   </span>
                   {selectedTokenDetail.nepali && (
-                    <span className="font-nepali text-sm font-semibold text-[#2D6A4F] dark:text-emerald-400">
+                    <span className="font-nepali text-sm font-semibold text-[#2D6A4F] dark:text-[#8FCDAE]">
                       ({selectedTokenDetail.nepali})
                     </span>
                   )}
                 </div>
                 <div className="text-[#57534E] dark:text-[#A8A29E]">
-                  <strong>Silent-Letter Rule:</strong> {selectedTokenDetail.rule}
+                  <strong>Rule:</strong> {selectedTokenDetail.rule}
                 </div>
               </div>
 
@@ -3844,9 +3839,9 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                 <button
                   type="button"
                   onClick={() => speechService.speak(selectedTokenDetail.word, { rate: 0.6 })}
-                  className="min-h-[38px] px-3 py-1.5 rounded-xl bg-white dark:bg-[#1F1C18] border border-[#E7E0D6] dark:border-[#2E2924] text-xs font-semibold inline-flex items-center gap-1.5"
+                  className="min-h-[38px] px-3 py-1.5 rounded-xl bg-white dark:bg-[#1F1C18] border border-[#E6E0D4] dark:border-[#2E2924] text-xs font-semibold inline-flex items-center gap-1.5"
                 >
-                  <Turtle className="w-3.5 h-3.5 text-[#D97706]" />
+                  <Turtle className="w-3.5 h-3.5 text-[#B07D2E]" />
                   <span>0.65x</span>
                 </button>
               </div>
@@ -3854,9 +3849,9 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
           )}
 
           {foundSilentTokenIndices.length === totalSilentInPassage && (
-            <div className="p-4 rounded-xl bg-[#2D6A4F]/10 border border-[#2D6A4F] text-xs sm:text-sm font-semibold text-[#2D6A4F] dark:text-emerald-300 flex items-center justify-between">
+            <div className="p-4 rounded-xl bg-[#2D6A4F]/10 border border-[#2D6A4F] text-xs sm:text-sm font-semibold text-[#2D6A4F] dark:text-[#8FCDAE] flex items-center justify-between">
               <span>
-                🎉 Case Solved! You spotted all {totalSilentInPassage} silent-letter words in this passage!
+                Case solved! You found all {totalSilentInPassage} silent-letter words.
               </span>
               <button
                 type="button"
@@ -3869,7 +3864,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                 }}
                 className="px-3.5 py-1.5 rounded-lg bg-[#2D6A4F] text-white text-xs font-semibold cursor-pointer"
               >
-                Next Detective Case →
+                Next case →
               </button>
             </div>
           )}
@@ -3881,20 +3876,10 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
       {/* =================================================================== */}
       {activeTool === 'confusables' && (
         <section className="space-y-4">
-          <div className="card p-6">
-            <div className="text-xs font-semibold text-[#9E2A2B] dark:text-[#F87171]">
-              Homophones & Spelling Contrast Arena · {shuffledConfusablePairs.length} Shuffled Sets
-            </div>
-            <h2 className="text-xl font-semibold text-[#1C1917] dark:text-[#F5F2EB] mt-0.5">
-              Confusable Words & Silent-Letter Homophones Arena
-            </h2>
-            <p className="text-xs sm:text-sm text-[#57534E] dark:text-[#A8A29E] mt-1">
-              These pairs sound identical (same IPA) because of silent letters or schwa vowels, but have completely different spellings and meanings. Compare them and solve the shuffled 4-option check below each card:
-            </p>
-          </div>
+          <p className="text-sm md:text-[15px] leading-relaxed max-w-[62ch] text-[#57534E] dark:text-[#A8A29E]">These words sound the same but mean different things. Compare them, then fill the blank.</p>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-            {shuffledConfusablePairs.map((pair) => {
+          <CardDeck key={`${arenaShuffleSeed}-shuffledConfusablePairs`} items={shuffledConfusablePairs} resultOf={(pair) => confusableAnswers[pair.id] ? confusableAnswers[pair.id] === pair.correctChoice : undefined} onNewSet={handleReshuffleCurrentArenaTool}>
+              {(pair) => {
               const userAns = confusableAnswers[pair.id];
               return (
                 <div
@@ -3904,7 +3889,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                   <div className="space-y-3">
                     <div className="flex items-center justify-between text-xs">
                       <span className="font-ipa font-semibold text-[#9E2A2B] dark:text-[#F87171]">
-                        Shared Sound: {pair.ipa}
+                        Both sound like {pair.ipa}
                       </span>
                       <button
                         type="button"
@@ -3913,10 +3898,10 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                             rate: preferredSpeechRate,
                           })
                         }
-                        className="min-h-[34px] px-3 py-1 rounded-lg bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] font-semibold inline-flex items-center gap-1.5"
+                        className="min-h-[34px] px-3 py-1 rounded-lg bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#2E2924] font-semibold inline-flex items-center gap-1.5"
                       >
-                        <Volume2 className="w-3.5 h-3.5 text-[#9E2A2B]" />
-                        <span>Hear Both</span>
+                        <Volume2 className="w-3.5 h-3.5 text-[#9E2A2B] dark:text-[#F87171]" />
+                        <span>Hear both</span>
                       </button>
                     </div>
 
@@ -3937,12 +3922,12 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                       ].map((side) => (
                         <div
                           key={side.w}
-                          className="p-3.5 rounded-xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] space-y-1"
+                          className="p-3.5 rounded-xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#2E2924] space-y-1"
                         >
                           <div className="text-lg font-bold text-[#1C1917] dark:text-[#F5F2EB]">
                             {side.w}
                           </div>
-                          <div className="font-nepali text-xs font-semibold text-[#2D6A4F] dark:text-emerald-400">
+                          <div className="font-nepali text-xs font-semibold text-[#2D6A4F] dark:text-[#8FCDAE]">
                             {side.m}
                           </div>
                           <div className="text-[11px] text-[#9E2A2B] dark:text-[#F87171]">
@@ -3957,26 +3942,15 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                   </div>
 
                   {/* Quick Context Quiz with 4 Shuffled Options */}
-                  <div className="pt-3 border-t border-[#E7E0D6] dark:border-[#2E2924] space-y-2">
+                  <div className="pt-3 border-t border-[#E6E0D4] dark:border-[#2E2924] space-y-2">
                     <div className="text-xs font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
-                      Fill the Blank: “{pair.quizSentence}”
+                      “{pair.quizSentence}”
                     </div>
                     <div className="grid grid-cols-2 gap-2">
                       {pair.options.map((opt) => {
                         const isPicked = userAns === opt;
                         const isRight = opt === pair.correctChoice;
-                        let style =
-                          'bg-[#FAF7F2] dark:bg-[#141210] border-[#E7E0D6] dark:border-[#2E2924]';
-                        if (userAns) {
-                          if (isRight) {
-                            style = `bg-emerald-50 dark:bg-emerald-950/50 border-[#2D6A4F] text-[#2D6A4F] font-bold ${
-                              isPicked ? 'animate-correct-pop' : ''
-                            }`;
-                          } else if (isPicked) {
-                            style =
-                              'bg-red-50 dark:bg-red-950/50 border-[#9E2A2B] text-[#9E2A2B] line-through animate-wrong-shake';
-                          }
-                        }
+                        const style = answerClass(userAns ? (isRight ? 'right' : isPicked ? 'wrong' : null) : null, isPicked);
                         return (
                           <button
                             key={opt}
@@ -3989,7 +3963,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                               }
                               setConfusableAnswers((prev) => ({ ...prev, [pair.id]: opt }));
                             }}
-                            className={`min-h-[2.375rem] px-[0.75rem] py-[0.375rem] rounded-xl border text-xs font-semibold transition-all cursor-pointer ${style}`}
+                            className={`opt w-full ${style}`}
                           >
                             {opt}
                           </button>
@@ -3999,8 +3973,8 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                   </div>
                 </div>
               );
-            })}
-          </div>
+            }}
+            </CardDeck>
         </section>
       )}
 
@@ -4010,37 +3984,23 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
       {activeTool === 'interference' && (
         <section className="space-y-5">
           <div className="card p-6 space-y-4">
-            <div>
-              <div className="text-xs font-semibold text-[#9E2A2B] dark:text-[#F87171]">
-                Nepali-to-English Translation & L1 Interference Lab · Shuffled Practice Sets
-              </div>
-              <h2 className="text-xl font-semibold text-[#1C1917] dark:text-[#F5F2EB] mt-0.5">
-                Master SOV → SVO Word Order, Articles, Prepositions & Stative Verbs
-              </h2>
-              <p className="text-xs sm:text-sm text-[#57534E] dark:text-[#A8A29E] mt-1">
-                Practice the 4 biggest Nepali-to-English structural shifts: reordering Subject-Object-Verb into Subject-Verb-Object, mastering silent-letter articles (a/an/the/Ø), mapping Nepali postpositions (मा, ले, सँग) to English prepositions, and fixing Present Continuous overuse.
-              </p>
-            </div>
+            <p className="text-sm md:text-[15px] leading-relaxed max-w-[62ch] text-[#57534E] dark:text-[#A8A29E]">Pick one habit to fix. Nepali puts the verb last. English puts it after the subject.</p>
 
             {/* 4 Sub-Module Pills */}
             <div className="flex flex-wrap items-center gap-2 pt-1">
               {(
                 [
-                  { id: 'sov-svo', label: `1. SOV → SVO Word Order (${shuffledSovDrills.length})` },
-                  { id: 'articles', label: `2. Article Mastery (${shuffledArticleDrills.length})` },
-                  { id: 'prepositions', label: `3. Preposition Traps (${shuffledPrepositionDrills.length})` },
-                  { id: 'continuous-traps', label: `4. Direct Translation Traps (${shuffledContinuousDrills.length + shuffledInterferenceDrills.length})` },
+                  { id: 'sov-svo', label: `Word order (${shuffledSovDrills.length})` },
+                  { id: 'articles', label: `a, an, the (${shuffledArticleDrills.length})` },
+                  { id: 'prepositions', label: `in, on, at (${shuffledPrepositionDrills.length})` },
+                  { id: 'continuous-traps', label: `Word-for-word traps (${shuffledContinuousDrills.length + shuffledInterferenceDrills.length})` },
                 ] as const
               ).map((sub) => (
                 <button
                   key={sub.id}
                   type="button"
                   onClick={() => setInterferenceSubTab(sub.id)}
-                  className={`min-h-[38px] px-3.5 py-1.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer ${
-                    interferenceSubTab === sub.id
-                      ? 'bg-[#9E2A2B] text-white border-[#9E2A2B]'
-                      : 'bg-[#FAF7F2] dark:bg-[#141210] border-[#E7E0D6] dark:border-[#2E2924] text-[#57534E] dark:text-[#A8A29E]'
-                  }`}
+                  className={`pill ${interferenceSubTab === sub.id ? 'on' : ''}`}
                 >
                   {sub.label}
                 </button>
@@ -4050,8 +4010,8 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
 
           {/* SUB-TAB 1: SOV -> SVO WORD ORDER REORDERING */}
           {interferenceSubTab === 'sov-svo' && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              {shuffledSovDrills.map((drill) => {
+            <CardDeck key={`${arenaShuffleSeed}-shuffledSovDrills`} items={shuffledSovDrills} resultOf={(drill) => (sovPlacedChunks[drill.id] || []).length === drill.correctOrder.length ? (sovPlacedChunks[drill.id] || []).every((c, i) => c === drill.correctOrder[i]) : undefined} onNewSet={handleReshuffleCurrentArenaTool}>
+              {(drill) => {
                 const placed = sovPlacedChunks[drill.id] || [];
                 const isComplete = placed.length === drill.correctOrder.length;
                 const isExactMatch =
@@ -4064,15 +4024,15 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                     className="card p-5 space-y-4 flex flex-col justify-between"
                   >
                     <div className="space-y-3">
-                      <div className="font-nepali text-sm font-semibold text-[#2D6A4F] dark:text-emerald-400">
+                      <div className="font-nepali text-sm font-semibold text-[#2D6A4F] dark:text-[#8FCDAE]">
                         नेपाली वाक्य (SOV): “{drill.nepaliSentence}”
                       </div>
-                      <div className="p-2.5 rounded-xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] text-[11px] font-nepali text-[#57534E] dark:text-[#A8A29E]">
+                      <div className="p-2.5 rounded-xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#2E2924] text-[11px] font-nepali text-[#57534E] dark:text-[#A8A29E]">
                         {drill.nepaliSOVBreakdown}
                       </div>
 
                       <div className="text-xs font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
-                        Tap chunks in English SVO order (Subject → Verb → Object):
+                        Tap the parts in English order: who, does what, to what
                       </div>
 
                       {/* Available Chunk Pool */}
@@ -4104,11 +4064,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                                   }
                                 }
                               }}
-                              className={`min-h-[36px] px-3 py-1.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer ${
-                                isUsed
-                                  ? 'bg-[#9E2A2B]/10 border-[#9E2A2B] text-[#9E2A2B] line-through opacity-60'
-                                  : 'bg-[#FAF7F2] dark:bg-[#141210] border-[#E7E0D6] dark:border-[#2E2924] text-[#1C1917] dark:text-[#F5F2EB] hover:border-[#9E2A2B]'
-                              }`}
+                              className={`pill ${isUsed ? 'on' : ''}`}
                             >
                               {chunk}
                             </button>
@@ -4117,11 +4073,11 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                       </div>
 
                       {/* Assembled English SVO Sentence Box */}
-                      <div className="min-h-[48px] p-3 rounded-xl bg-[#FAF7F2] dark:bg-[#141210] border border-dashed border-[#E7E0D6] dark:border-[#2E2924] flex flex-wrap items-center justify-between gap-2">
+                      <div className="min-h-[48px] p-3 rounded-xl bg-[#FAF8F4] dark:bg-[#141210] border border-dashed border-[#E6E0D4] dark:border-[#2E2924] flex flex-wrap items-center justify-between gap-2">
                         <span className="text-xs sm:text-sm font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
                           {placed.length > 0
                             ? placed.join(' ')
-                            : 'Tap the chunks above to build the SVO sentence...'}
+                            : 'Your sentence appears here'}
                         </span>
                         {placed.length > 0 && (
                           <button
@@ -4129,7 +4085,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                             onClick={() =>
                               setSovPlacedChunks((prev) => ({ ...prev, [drill.id]: [] }))
                             }
-                            className="text-xs font-semibold text-[#9E2A2B] hover:underline"
+                            className="text-xs font-semibold text-[#9E2A2B] dark:text-[#F87171] hover:underline"
                           >
                             Reset
                           </button>
@@ -4141,28 +4097,28 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                       <div
                         className={`p-3.5 rounded-xl border text-xs ${
                           isExactMatch
-                            ? 'bg-emerald-50/80 dark:bg-emerald-950/40 border-[#2D6A4F] text-[#2D6A4F] dark:text-emerald-300'
-                            : 'bg-amber-50/80 dark:bg-amber-950/40 border-[#D97706] text-amber-900 dark:text-amber-200'
+                            ? 'bg-[#E3EFE8] dark:bg-[#15271E] border-[#2D6A4F] text-[#2D6A4F] dark:text-[#8FCDAE]'
+                            : 'bg-amber-50/80 dark:bg-amber-950/40 border-[#B07D2E] text-amber-900 dark:text-amber-200'
                         }`}
                       >
                         <div className="font-bold mb-1">
                           {isExactMatch
-                            ? '✓ Accurate English SVO Order!'
-                            : `✗ Target SVO Order: "${drill.correctOrder.join(' ')}"`}
+                            ? 'Right! That is English order.'
+                            : `The right order: "${drill.correctOrder.join(' ')}"`}
                         </div>
                         <p>{drill.explanation}</p>
                       </div>
                     )}
                   </div>
                 );
-              })}
-            </div>
+              }}
+            </CardDeck>
           )}
 
           {/* SUB-TAB 2: ARTICLE MASTERY (A / AN / THE / ZERO ARTICLE) */}
           {interferenceSubTab === 'articles' && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              {shuffledArticleDrills.map((drill) => {
+            <CardDeck key={`${arenaShuffleSeed}-shuffledArticleDrills`} items={shuffledArticleDrills} resultOf={(drill) => articleAnswers[drill.id] ? articleAnswers[drill.id] === drill.correctAnswer : undefined} onNewSet={handleReshuffleCurrentArenaTool}>
+              {(drill) => {
                 const picked = articleAnswers[drill.id];
                 return (
                   <div
@@ -4170,7 +4126,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                     className="card p-5 space-y-4 flex flex-col justify-between"
                   >
                     <div className="space-y-2.5">
-                      <div className="font-nepali text-xs font-semibold text-[#2D6A4F] dark:text-emerald-400">
+                      <div className="font-nepali text-xs font-semibold text-[#2D6A4F] dark:text-[#8FCDAE]">
                         {drill.nepaliContext}
                       </div>
                       <div className="text-base font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
@@ -4180,18 +4136,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                         {drill.options.map((opt) => {
                           const isSelected = picked === opt;
                           const isRight = opt === drill.correctAnswer;
-                          let btnClass =
-                            'bg-[#FAF7F2] dark:bg-[#141210] border-[#E7E0D6] dark:border-[#2E2924]';
-                          if (picked) {
-                            if (isRight) {
-                              btnClass = `bg-emerald-50 dark:bg-emerald-950/50 border-[#2D6A4F] text-[#2D6A4F] font-bold ${
-                                isSelected ? 'animate-correct-pop' : ''
-                              }`;
-                            } else if (isSelected) {
-                              btnClass =
-                                'bg-red-50 dark:bg-red-950/50 border-[#9E2A2B] text-[#9E2A2B] line-through animate-wrong-shake';
-                            }
-                          }
+                          const btnClass = answerClass(picked ? (isRight ? 'right' : isSelected ? 'wrong' : null) : null, isSelected);
                           return (
                             <button
                               key={opt}
@@ -4204,7 +4149,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                                 }
                                 setArticleAnswers((prev) => ({ ...prev, [drill.id]: opt }));
                               }}
-                              className={`min-h-[2.5rem] px-[0.75rem] py-[0.5rem] rounded-xl border text-xs font-semibold transition-all cursor-pointer ${btnClass}`}
+                              className={`opt w-full ${btnClass}`}
                             >
                               {opt}
                             </button>
@@ -4213,23 +4158,23 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                       </div>
                     </div>
                     {picked && (
-                      <div className="p-3.5 rounded-xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] text-xs text-[#57534E] dark:text-[#A8A29E]">
+                      <div className="p-3.5 rounded-xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#2E2924] text-xs text-[#57534E] dark:text-[#A8A29E]">
                         <strong className="text-[#1C1917] dark:text-[#F5F2EB]">
-                          Article Rule:{' '}
+                          Why?{' '}
                         </strong>
                         {drill.rule}
                       </div>
                     )}
                   </div>
                 );
-              })}
-            </div>
+              }}
+            </CardDeck>
           )}
 
           {/* SUB-TAB 3: PREPOSITION TRAPS MAPPED TO NEPALI POSTPOSITIONS */}
           {interferenceSubTab === 'prepositions' && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              {shuffledPrepositionDrills.map((drill) => {
+            <CardDeck key={`${arenaShuffleSeed}-shuffledPrepositionDrills`} items={shuffledPrepositionDrills} resultOf={(drill) => prepositionAnswers[drill.id] ? prepositionAnswers[drill.id] === drill.correctAnswer : undefined} onNewSet={handleReshuffleCurrentArenaTool}>
+              {(drill) => {
                 const picked = prepositionAnswers[drill.id];
                 return (
                   <div
@@ -4238,7 +4183,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                   >
                     <div className="space-y-2.5">
                       <div className="font-nepali text-xs font-semibold text-[#9E2A2B] dark:text-[#F87171]">
-                        Nepali Postposition Cue: {drill.nepaliPostposition}
+                        In Nepali: {drill.nepaliPostposition}
                       </div>
                       <div className="text-base font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
                         “{drill.sentenceWithBlank}”
@@ -4247,18 +4192,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                         {drill.options.map((opt) => {
                           const isSelected = picked === opt;
                           const isRight = opt === drill.correctAnswer;
-                          let btnClass =
-                            'bg-[#FAF7F2] dark:bg-[#141210] border-[#E7E0D6] dark:border-[#2E2924]';
-                          if (picked) {
-                            if (isRight) {
-                              btnClass = `bg-emerald-50 dark:bg-emerald-950/50 border-[#2D6A4F] text-[#2D6A4F] font-bold ${
-                                isSelected ? 'animate-correct-pop' : ''
-                              }`;
-                            } else if (isSelected) {
-                              btnClass =
-                                'bg-red-50 dark:bg-red-950/50 border-[#9E2A2B] text-[#9E2A2B] line-through animate-wrong-shake';
-                            }
-                          }
+                          const btnClass = answerClass(picked ? (isRight ? 'right' : isSelected ? 'wrong' : null) : null, isSelected);
                           return (
                             <button
                               key={opt}
@@ -4271,7 +4205,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                                 }
                                 setPrepositionAnswers((prev) => ({ ...prev, [drill.id]: opt }));
                               }}
-                              className={`min-h-[2.5rem] px-[0.75rem] py-[0.5rem] rounded-xl border text-xs font-semibold transition-all cursor-pointer ${btnClass}`}
+                              className={`opt w-full ${btnClass}`}
                             >
                               {opt}
                             </button>
@@ -4280,23 +4214,34 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                       </div>
                     </div>
                     {picked && (
-                      <div className="p-3.5 rounded-xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] text-xs text-[#57534E] dark:text-[#A8A29E]">
+                      <div className="p-3.5 rounded-xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#2E2924] text-xs text-[#57534E] dark:text-[#A8A29E]">
                         <strong className="text-[#1C1917] dark:text-[#F5F2EB]">
-                          Preposition Rule:{' '}
+                          Why?{' '}
                         </strong>
                         {drill.explanation}
                       </div>
                     )}
                   </div>
                 );
-              })}
-            </div>
+              }}
+            </CardDeck>
           )}
 
           {/* SUB-TAB 4: PRESENT CONTINUOUS OVERUSE & DIRECT TRANSLATION TRAPS */}
           {interferenceSubTab === 'continuous-traps' && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              {shuffledContinuousDrills.map((drill) => {
+            <CardDeck
+              key={`${arenaShuffleSeed}-traps`}
+              items={trapDrills}
+              resultOf={(t) =>
+                t.kind === 'continuous'
+                  ? continuousAnswers[t.id] ? continuousAnswers[t.id] === t.drill.correctAnswer : undefined
+                  : interferenceAnswers[t.id] ? interferenceAnswers[t.id] === t.drill.naturalEnglishFix : undefined
+              }
+              onNewSet={handleReshuffleCurrentArenaTool}
+            >
+              {(t) => {
+                if (t.kind === 'continuous') {
+                const drill = t.drill;
                 const picked = continuousAnswers[drill.id];
                 return (
                   <div
@@ -4304,28 +4249,17 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                     className="card p-5 space-y-4 flex flex-col justify-between"
                   >
                     <div className="space-y-2.5">
-                      <div className="font-nepali text-sm font-semibold text-[#2D6A4F] dark:text-emerald-400">
+                      <div className="font-nepali text-sm font-semibold text-[#2D6A4F] dark:text-[#8FCDAE]">
                         {drill.nepaliThought}
                       </div>
                       <div className="p-3 rounded-xl bg-red-50/70 dark:bg-red-950/30 border border-red-200 dark:border-red-900 text-xs text-[#9E2A2B] dark:text-[#F87171]">
-                        <strong>Present Continuous Overuse Trap:</strong> {drill.wrongHabit}
+                        <strong>Common mistake:</strong> {drill.wrongHabit}
                       </div>
                       <div className="space-y-2 pt-1">
                         {drill.options.map((opt) => {
                           const isPicked = picked === opt;
                           const isRight = opt === drill.correctAnswer;
-                          let style =
-                            'bg-[#FAF7F2] dark:bg-[#141210] border-[#E7E0D6] dark:border-[#2E2924]';
-                          if (picked) {
-                            if (isRight) {
-                              style = `bg-emerald-50 dark:bg-emerald-950/50 border-[#2D6A4F] text-[#2D6A4F] font-semibold ${
-                                isPicked ? 'animate-correct-pop' : ''
-                              }`;
-                            } else if (isPicked) {
-                              style =
-                                'bg-red-50 dark:bg-red-950/50 border-[#9E2A2B] text-[#9E2A2B] line-through animate-wrong-shake';
-                            }
-                          }
+                          const style = answerClass(picked ? (isRight ? 'right' : isPicked ? 'wrong' : null) : null, isPicked);
                           return (
                             <button
                               key={opt}
@@ -4339,11 +4273,11 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                                   speechService.playWrongTone();
                                 }
                               }}
-                              className={`w-full min-h-[2.5rem] px-3.5 py-2 rounded-xl border text-left text-xs sm:text-sm transition-all flex items-center justify-between gap-2 cursor-pointer ${style}`}
+                              className={`opt w-full ${style}`}
                             >
                               <span>{opt}</span>
                               {picked && isRight && (
-                                <CheckCircle2 className="w-4 h-4 text-[#2D6A4F] shrink-0" />
+                                <CheckCircle2 className="w-4 h-4 text-[#2D6A4F] dark:text-[#8FCDAE] shrink-0" />
                               )}
                             </button>
                           );
@@ -4351,16 +4285,15 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                       </div>
                     </div>
                     {picked && (
-                      <div className="p-3.5 rounded-xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] text-xs text-[#57534E] dark:text-[#A8A29E]">
+                      <div className="p-3.5 rounded-xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#2E2924] text-xs text-[#57534E] dark:text-[#A8A29E]">
                         <strong className="text-[#1C1917] dark:text-[#F5F2EB]">Why? </strong>
                         {drill.explanation}
                       </div>
                     )}
                   </div>
                 );
-              })}
-
-              {shuffledInterferenceDrills.map((drill) => {
+              }
+                const drill = t.drill;
                 const selected = interferenceAnswers[drill.id];
                 return (
                   <div
@@ -4368,32 +4301,21 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                     className="card p-5 space-y-4 flex flex-col justify-between"
                   >
                     <div className="space-y-2.5">
-                      <div className="font-nepali text-sm font-semibold text-[#2D6A4F] dark:text-emerald-400">
+                      <div className="font-nepali text-sm font-semibold text-[#2D6A4F] dark:text-[#8FCDAE]">
                         नेपाली भाव: “{drill.nepaliThought}”
                       </div>
                       <div className="p-3 rounded-xl bg-red-50/70 dark:bg-red-950/30 border border-red-200 dark:border-red-900 text-xs text-[#9E2A2B] dark:text-[#F87171]">
-                        <strong>Common Direct-Translation Trap:</strong> {drill.commonNepaliTrap}
+                        <strong>Common mistake:</strong> {drill.commonNepaliTrap}
                       </div>
 
                       <div className="text-xs font-semibold text-[#1C1917] dark:text-[#F5F2EB] pt-1">
-                        Select the Natural Standard English Sentence:
+                        Which one sounds natural?
                       </div>
                       <div className="space-y-2">
                         {drill.options.map((opt) => {
                           const isPicked = selected === opt;
                           const isCorrect = opt === drill.naturalEnglishFix;
-                          let btnStyle =
-                            'bg-[#FAF7F2] dark:bg-[#141210] border-[#E7E0D6] dark:border-[#2E2924]';
-                          if (selected) {
-                            if (isCorrect) {
-                              btnStyle = `bg-emerald-50 dark:bg-emerald-950/50 border-[#2D6A4F] text-[#2D6A4F] dark:text-emerald-300 font-semibold ${
-                                isPicked ? 'animate-correct-pop' : ''
-                              }`;
-                            } else if (isPicked) {
-                              btnStyle =
-                                'bg-red-50 dark:bg-red-950/50 border-[#9E2A2B] text-[#9E2A2B] line-through animate-wrong-shake';
-                            }
-                          }
+                          const btnStyle = answerClass(selected ? (isCorrect ? 'right' : isPicked ? 'wrong' : null) : null, isPicked);
                           return (
                             <button
                               key={opt}
@@ -4407,11 +4329,11 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                                   speechService.playWrongTone();
                                 }
                               }}
-                              className={`w-full min-h-[2.5rem] px-3.5 py-2 rounded-xl border text-left text-xs sm:text-sm transition-all flex items-center justify-between gap-2 cursor-pointer ${btnStyle}`}
+                              className={`opt w-full ${btnStyle}`}
                             >
                               <span>{opt}</span>
                               {selected && isCorrect && (
-                                <CheckCircle2 className="w-4 h-4 text-[#2D6A4F] shrink-0" />
+                                <CheckCircle2 className="w-4 h-4 text-[#2D6A4F] dark:text-[#8FCDAE] shrink-0" />
                               )}
                             </button>
                           );
@@ -4420,15 +4342,15 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                     </div>
 
                     {selected && (
-                      <div className="p-3.5 rounded-xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] text-xs text-[#57534E] dark:text-[#A8A29E]">
+                      <div className="p-3.5 rounded-xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#2E2924] text-xs text-[#57534E] dark:text-[#A8A29E]">
                         <strong className="text-[#1C1917] dark:text-[#F5F2EB]">Why? </strong>
                         {drill.grammarRule}
                       </div>
                     )}
                   </div>
                 );
-              })}
-            </div>
+              }}
+            </CardDeck>
           )}
         </section>
       )}
@@ -4438,20 +4360,10 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
       {/* =================================================================== */}
       {activeTool === 'connected-speech' && (
         <section className="space-y-4">
-          <div className="card p-6">
-            <div className="text-xs font-semibold text-[#9E2A2B] dark:text-[#F87171]">
-              Fast-Speech Linking & Ear Decoder · {shuffledConnectedSpeechItems.length} Shuffled Sets
-            </div>
-            <h2 className="text-xl font-semibold text-[#1C1917] dark:text-[#F5F2EB] mt-0.5">
-              Speed Listening & Connected Speech Decoder (1.0x vs 0.5x)
-            </h2>
-            <p className="text-xs sm:text-sm text-[#57534E] dark:text-[#A8A29E] mt-1">
-              In real conversations, English speakers link words together (e.g., <em>“Could you”</em> sounds like <strong>“KUD-joo”</strong>). Listen at 1.0x natural speed and 0.5x phoneme speed, then decode the exact sentence:
-            </p>
-          </div>
+          <p className="text-sm md:text-[15px] leading-relaxed max-w-[62ch] text-[#57534E] dark:text-[#A8A29E]">Listen first, then choose the words you heard. “Could you” often sounds like “KUD-joo”.</p>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            {shuffledConnectedSpeechItems.map((item) => {
+          <CardDeck key={`${arenaShuffleSeed}-shuffledConnectedSpeechItems`} items={shuffledConnectedSpeechItems} resultOf={(item) => connectedAnswers[item.id] ? connectedAnswers[item.id] === item.fullPhrase : undefined} onNewSet={handleReshuffleCurrentArenaTool}>
+              {(item) => {
               const picked = connectedAnswers[item.id];
               return (
                 <div
@@ -4466,21 +4378,21 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                         className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#9E2A2B] text-white text-xs font-semibold inline-flex items-center gap-1.5"
                       >
                         <Volume2 className="w-3.5 h-3.5" />
-                        <span>Play Natural (1.0x)</span>
+                        <span>Play</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => speechService.speak(item.fullPhrase, { rate: 0.5 })}
-                        className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] text-xs font-semibold inline-flex items-center gap-1.5"
+                        className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#2E2924] text-xs font-semibold inline-flex items-center gap-1.5"
                       >
-                        <Turtle className="w-3.5 h-3.5 text-[#D97706]" />
-                        <span>Play Slow (0.5x)</span>
+                        <Turtle className="w-3.5 h-3.5 text-[#B07D2E]" />
+                        <span>Slow</span>
                       </button>
                     </div>
 
-                    <div className="p-3.5 rounded-xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] space-y-1">
+                    <div className="p-3.5 rounded-xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#2E2924] space-y-1">
                       <div className="text-xs font-semibold text-[#9E2A2B] dark:text-[#F87171]">
-                        How It Sounds in Fast Connected Speech:
+                        How it sounds
                       </div>
                       <div className="font-ipa text-sm font-bold text-[#1C1917] dark:text-[#F5F2EB]">
                         {item.spokenPhoneticLink}
@@ -4489,7 +4401,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                         IPA: {item.ipaLinked}
                       </div>
                       {languageMode !== 'english-only' && (
-                        <div className="font-nepali text-xs text-[#2D6A4F] dark:text-emerald-400">
+                        <div className="font-nepali text-xs text-[#2D6A4F] dark:text-[#8FCDAE]">
                           {item.nepaliMeaning}
                         </div>
                       )}
@@ -4497,23 +4409,12 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
 
                     <div className="space-y-2">
                       <div className="text-xs font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
-                        Decode the Exact Written Words:
+                        What are the words?
                       </div>
                       {item.options.map((opt) => {
                         const isSelected = picked === opt;
                         const isRight = opt === item.fullPhrase;
-                        let style =
-                          'bg-[#FAF7F2] dark:bg-[#141210] border-[#E7E0D6] dark:border-[#2E2924]';
-                        if (picked) {
-                          if (isRight) {
-                            style = `bg-emerald-50 dark:bg-emerald-950/50 border-[#2D6A4F] text-[#2D6A4F] font-semibold ${
-                              isSelected ? 'animate-correct-pop' : ''
-                            }`;
-                          } else if (isSelected) {
-                            style =
-                              'bg-red-50 dark:bg-red-950/50 border-[#9E2A2B] text-[#9E2A2B] line-through animate-wrong-shake';
-                          }
-                        }
+                        const style = answerClass(picked ? (isRight ? 'right' : isSelected ? 'wrong' : null) : null, isSelected);
                         return (
                           <button
                             key={opt}
@@ -4526,7 +4427,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                               }
                               setConnectedAnswers((prev) => ({ ...prev, [item.id]: opt }));
                             }}
-                            className={`w-full min-h-[2.375rem] px-3.5 py-2 rounded-xl border text-left text-xs sm:text-sm transition-all cursor-pointer ${style}`}
+                            className={`opt w-full ${style}`}
                           >
                             {opt}
                           </button>
@@ -4536,17 +4437,17 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                   </div>
 
                   {picked && (
-                    <div className="p-3 rounded-xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] text-xs text-[#57534E] dark:text-[#A8A29E]">
+                    <div className="p-3 rounded-xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#2E2924] text-xs text-[#57534E] dark:text-[#A8A29E]">
                       <strong className="text-[#1C1917] dark:text-[#F5F2EB]">
-                        Phonetic Linking Note:{' '}
+                        Why?{' '}
                       </strong>
                       {item.linkingExplanation}
                     </div>
                   )}
                 </div>
               );
-            })}
-          </div>
+            }}
+            </CardDeck>
         </section>
       )}
 
@@ -4555,19 +4456,12 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
       {/* =================================================================== */}
       {activeTool === 'sprint' && (
         <section className="max-w-3xl mx-auto card p-6 sm:p-8 space-y-6">
-          <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-[#E7E0D6] dark:border-[#2E2924]">
-            <div>
-              <div className="text-xs font-semibold text-[#9E2A2B] dark:text-[#F87171]">
-                Feature #6 · Rapid Orthographic Reflex Arcade
-              </div>
-              <h2 className="text-xl sm:text-2xl font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
-                Timed 60-Second Spelling & Phonics Sprint
-              </h2>
-            </div>
+          <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-[#E6E0D4] dark:border-[#2E2924]">
+            <p className="text-sm md:text-[15px] leading-relaxed max-w-[62ch] text-[#57534E] dark:text-[#A8A29E]">Choose the missing letters before the time runs out.</p>
 
             <div className="flex items-center gap-3 font-ipa text-xs">
-              <div className="px-3.5 py-2 rounded-xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] font-semibold">
-                Personal Best: <span className="text-[#9E2A2B]">{sprintHighScore} pts</span>
+              <div className="px-3.5 py-2 rounded-xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#2E2924] font-semibold">
+                Best: <span className="text-[#9E2A2B] dark:text-[#F87171]">{sprintHighScore} pts</span>
               </div>
               {sprintRunning && (
                 <div className="px-3.5 py-2 rounded-xl bg-[#9E2A2B] text-white font-bold inline-flex items-center gap-1.5">
@@ -4579,9 +4473,9 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
           </div>
 
           {/* Sprint Difficulty Tier Selector (All / B1 / B2 / C1 / Mistake Notebook) */}
-          <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924]">
+          <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#2E2924]">
             <span className="text-xs font-semibold text-[#57534E] dark:text-[#A8A29E]">
-              Select Sprint Difficulty Tier:
+              Level
             </span>
             <div className="flex flex-wrap items-center gap-1.5">
               {(
@@ -4590,7 +4484,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                   { id: 'B1', label: 'B1 Foundation' },
                   { id: 'B2', label: 'B2 Fluency' },
                   { id: 'C1', label: 'C1 Mastery' },
-                  { id: 'MISTAKES', label: `Mistake Notebook (${mistakeNotebook.length})` },
+                  { id: 'MISTAKES', label: `Mistakes (${mistakeNotebook.length})` },
                 ] as const
               ).map((tier) => (
                 <button
@@ -4601,11 +4495,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                     setSprintTier(tier.id);
                     setSprintIdx(0);
                   }}
-                  className={`min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all ${
-                    sprintTier === tier.id
-                      ? 'bg-[#9E2A2B] text-white border-[#9E2A2B]'
-                      : 'bg-white dark:bg-[#1F1C18] border-[#E7E0D6] dark:border-[#2E2924] text-[#57534E] dark:text-[#A8A29E]'
-                  }`}
+                  className={`pill ${sprintTier === tier.id ? 'on' : ''}`}
                 >
                   {tier.label}
                 </button>
@@ -4619,10 +4509,10 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                 <Zap className="w-8 h-8" />
               </div>
               <h3 className="text-lg font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
-                How Many Silent-Letter Words Can You Complete in 60 Seconds? ({sprintTier} Tier)
+                How many words can you finish?
               </h3>
               <p className="text-xs sm:text-sm text-[#57534E] dark:text-[#A8A29E] max-w-md mx-auto">
-                You will hear each word and see its Nepali meaning + masked letters. Tap the accurate missing letter cluster to build your combo multiplier!
+                You hear a word and see its meaning. Tap the missing letters. Right answers in a row score more.
               </p>
               <div className="pr-meta">
                 <div>
@@ -4644,7 +4534,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                 className="btn btn-p !min-h-[50px]"
               >
                 <Zap className="w-4 h-4" />
-                <span>Start 60-Second Sprint Now</span>
+                <span>Start</span>
               </button>
             </div>
           ) : sprintFinished ? (
@@ -4652,14 +4542,14 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
               <div className="pr-big">
                 <Award className="w-8 h-8" />
               </div>
-              <div className="text-xs font-semibold text-[#2D6A4F] dark:text-emerald-400">
+              <div className="text-xs font-semibold text-[#2D6A4F] dark:text-[#8FCDAE]">
                 60-Second Sprint Complete!
               </div>
               <h3 className="text-3xl font-bold font-ipa text-[#1C1917] dark:text-[#F5F2EB]">
                 Final Score: {sprintScore} pts
               </h3>
               <p className="text-xs sm:text-sm text-[#57534E] dark:text-[#A8A29E]">
-                All-Time Personal Best: <strong>{Math.max(sprintHighScore, sprintScore)} pts</strong>
+                All-Time Best: <strong>{Math.max(sprintHighScore, sprintScore)} pts</strong>
               </p>
               <button
                 type="button"
@@ -4674,23 +4564,23 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
             <div className="space-y-6">
               <div className="flex items-center justify-between text-xs font-ipa">
                 <span>
-                  Current Score: <strong className="text-base">{sprintScore} pts</strong>
+                  Score: <strong className="text-base">{sprintScore} pts</strong>
                 </span>
-                <span className="text-[#D97706] font-bold">
-                  Combo Streak: {sprintCombo}x 🔥
+                <span className="text-[#B07D2E] font-bold">
+                  {sprintCombo} in a row
                 </span>
               </div>
 
-              <div className="p-6 rounded-2xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] text-center space-y-3">
+              <div className="p-6 rounded-2xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#2E2924] text-center space-y-3">
                 <div className="flex items-center justify-center gap-2">
                   <button
                     type="button"
                     onClick={() =>
                       speechService.speak(currentSprintItem.word, { rate: preferredSpeechRate })
                     }
-                    className="min-h-[36px] px-3 py-1 rounded-lg bg-white dark:bg-[#1F1C18] border border-[#E7E0D6] dark:border-[#2E2924] text-xs font-semibold inline-flex items-center gap-1.5"
+                    className="min-h-[36px] px-3 py-1 rounded-lg bg-white dark:bg-[#1F1C18] border border-[#E6E0D4] dark:border-[#2E2924] text-xs font-semibold inline-flex items-center gap-1.5"
                   >
-                    <Volume2 className="w-3.5 h-3.5 text-[#9E2A2B]" />
+                    <Volume2 className="w-3.5 h-3.5 text-[#9E2A2B] dark:text-[#F87171]" />
                     <span>Hear Word</span>
                   </button>
                   <span className="font-ipa text-xs text-[#57534E] dark:text-[#A8A29E]">
@@ -4702,7 +4592,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                   {currentSprintItem.maskedDisplay}
                 </div>
 
-                <div className="font-nepali text-sm font-semibold text-[#2D6A4F] dark:text-emerald-400">
+                <div className="font-nepali text-sm font-semibold text-[#2D6A4F] dark:text-[#8FCDAE]">
                   {currentSprintItem.nepali} · ({currentSprintItem.rule})
                 </div>
               </div>
@@ -4713,7 +4603,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                     key={opt}
                     type="button"
                     onClick={() => handleAnswerSprint(opt)}
-                    className="min-h-[54px] rounded-xl border border-[#E7E0D6] dark:border-[#2E2924] bg-[#FAF7F2] dark:bg-[#141210] hover:border-[#9E2A2B] font-ipa text-lg font-bold text-[#1C1917] dark:text-[#F5F2EB] transition-all"
+                    className="min-h-[54px] rounded-xl border border-[#E6E0D4] dark:border-[#2E2924] bg-[#FAF8F4] dark:bg-[#141210] hover:border-[#9E2A2B] font-ipa text-lg font-bold text-[#1C1917] dark:text-[#F5F2EB] transition-all"
                   >
                     {opt}
                   </button>
@@ -4723,7 +4613,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
               {sprintFeedback && (
                 <div
                   className={`text-center text-xs font-bold ${
-                    sprintFeedback === 'correct' ? 'text-[#2D6A4F]' : 'text-[#9E2A2B]'
+                    sprintFeedback === 'correct' ? 'text-[#2D6A4F] dark:text-[#8FCDAE]' : 'text-[#9E2A2B] dark:text-[#F87171]'
                   }`}
                 >
                   {sprintFeedback === 'correct'
@@ -4741,19 +4631,8 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
       {/* =================================================================== */}
       {activeTool === 'word-trees' && (
         <section className="card p-6 space-y-6">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-[#E7E0D6] dark:border-[#2E2924]">
-            <div>
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-[#9E2A2B] dark:text-[#F87171]">
-                <GitBranch className="w-4 h-4" />
-                <span>Feature #7 · Morphological Phonics Tree Explorer</span>
-              </div>
-              <h2 className="text-xl font-semibold text-[#1C1917] dark:text-[#F5F2EB] mt-0.5">
-                When Silent Letters Stay Silent vs. When They Wake Up!
-              </h2>
-              <p className="text-xs sm:text-sm text-[#57534E] dark:text-[#A8A29E] mt-0.5">
-                Why does English spell <strong>Sign</strong> with a <em>g</em> or <strong>Autumn</strong> with an <em>n</em>? Because those silent letters wake up and are pronounced aloud in related family words!
-              </p>
-            </div>
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-[#E6E0D4] dark:border-[#2E2924]">
+            <p className="text-sm md:text-[15px] leading-relaxed max-w-[62ch] text-[#57534E] dark:text-[#A8A29E]">A silent letter in one word can wake up in its family: you don’t say the g in “sign”, but you do in “signature”.</p>
 
             <div className="flex flex-wrap items-center gap-2">
               {WORD_FAMILY_TREES.map((tree) => (
@@ -4761,23 +4640,19 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                   key={tree.id}
                   type="button"
                   onClick={() => setSelectedTreeId(tree.id)}
-                  className={`min-h-[38px] px-3.5 py-1.5 rounded-xl border text-xs font-semibold transition-all ${
-                    selectedTreeId === tree.id
-                      ? 'bg-[#9E2A2B] text-white border-[#9E2A2B]'
-                      : 'bg-[#FAF7F2] dark:bg-[#141210] border-[#E7E0D6] dark:border-[#2E2924]'
-                  }`}
+                  className={`pill ${selectedTreeId === tree.id ? 'on' : ''}`}
                 >
-                  Root: {tree.rootWord.split('/')[0].trim()} (Silent {tree.silentLetter})
+                  {tree.rootWord.split('/')[0].trim()} (Silent {tree.silentLetter})
                 </button>
               ))}
             </div>
           </div>
 
           {/* Root Trunk Node */}
-          <div className="p-5 rounded-2xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] flex flex-wrap items-center justify-between gap-4">
+          <div className="p-5 rounded-2xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#2E2924] flex flex-wrap items-center justify-between gap-4">
             <div>
               <div className="text-xs font-semibold text-[#9E2A2B] dark:text-[#F87171]">
-                Root Word Family · Target Letter “{currentWordTree.silentLetter}”
+                The word it starts from
               </div>
               <div className="text-2xl font-bold text-[#1C1917] dark:text-[#F5F2EB] mt-0.5">
                 {currentWordTree.rootWord}{' '}
@@ -4785,7 +4660,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                   {currentWordTree.rootIpa}
                 </span>
               </div>
-              <div className="font-nepali text-xs sm:text-sm text-[#2D6A4F] dark:text-emerald-400 mt-0.5">
+              <div className="font-nepali text-xs sm:text-sm text-[#2D6A4F] dark:text-[#8FCDAE] mt-0.5">
                 {currentWordTree.rootMeaning}
               </div>
             </div>
@@ -4800,21 +4675,21 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
               className="min-h-[40px] px-4 py-2 rounded-xl bg-[#9E2A2B] text-white text-xs font-semibold inline-flex items-center gap-1.5"
             >
               <Volume2 className="w-3.5 h-3.5" />
-              <span>Hear Root Word</span>
+              <span>Hear it</span>
             </button>
           </div>
 
           {/* Two Branches: Stays Silent vs. Wakes Up Aloud */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             {/* Branch A: Letter Stays Silent */}
-            <div className="p-5 rounded-2xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] space-y-3">
+            <div className="p-5 rounded-2xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#2E2924] space-y-3">
               <div className="text-xs font-bold uppercase tracking-wider text-[#9E2A2B] dark:text-[#F87171]">
                 Branch 1 · Letter “{currentWordTree.silentLetter}” Stays Silent
               </div>
               {currentWordTree.silentBranch.map((b) => (
                 <div
                   key={b.word}
-                  className="p-4 rounded-xl bg-white dark:bg-[#1F1C18] border border-[#E7E0D6] dark:border-[#2E2924] space-y-1.5"
+                  className="p-4 rounded-xl bg-white dark:bg-[#1F1C18] border border-[#E6E0D4] dark:border-[#2E2924] space-y-1.5"
                 >
                   <div className="flex items-center justify-between">
                     <span className="text-base font-bold text-[#1C1917] dark:text-[#F5F2EB]">
@@ -4827,9 +4702,9 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                           rate: preferredSpeechRate,
                         })
                       }
-                      className="min-h-[32px] px-2.5 py-1 rounded-lg bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] text-xs font-semibold inline-flex items-center gap-1"
+                      className="min-h-[32px] px-2.5 py-1 rounded-lg bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#2E2924] text-xs font-semibold inline-flex items-center gap-1"
                     >
-                      <Volume2 className="w-3.5 h-3.5 text-[#9E2A2B]" />
+                      <Volume2 className="w-3.5 h-3.5 text-[#9E2A2B] dark:text-[#F87171]" />
                       <span>Hear</span>
                     </button>
                   </div>
@@ -4842,17 +4717,17 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
             </div>
 
             {/* Branch B: Letter Wakes Up Aloud */}
-            <div className="p-5 rounded-2xl bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-300 dark:border-emerald-800 space-y-3">
-              <div className="text-xs font-bold uppercase tracking-wider text-[#2D6A4F] dark:text-emerald-400">
+            <div className="p-5 rounded-2xl bg-[#E3EFE8] dark:bg-[#15271E] border border-[#A9CDB9] dark:border-[#2B5A45] space-y-3">
+              <div className="text-xs font-bold uppercase tracking-wider text-[#2D6A4F] dark:text-[#8FCDAE]">
                 Branch 2 · Letter “{currentWordTree.silentLetter}” Wakes Up Aloud!
               </div>
               {currentWordTree.awakeBranch.map((b) => (
                 <div
                   key={b.word}
-                  className="p-4 rounded-xl bg-white dark:bg-[#1F1C18] border border-emerald-300/70 dark:border-emerald-800 space-y-1.5"
+                  className="p-4 rounded-xl bg-white dark:bg-[#1F1C18] border border-[#A9CDB9]/70 dark:border-[#2B5A45] space-y-1.5"
                 >
                   <div className="flex items-center justify-between">
-                    <span className="text-base font-bold text-[#2D6A4F] dark:text-emerald-300">
+                    <span className="text-base font-bold text-[#2D6A4F] dark:text-[#8FCDAE]">
                       {b.word}
                     </span>
                     <button
@@ -4865,7 +4740,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                       className="min-h-[32px] px-2.5 py-1 rounded-lg bg-[#2D6A4F] text-white text-xs font-semibold inline-flex items-center gap-1"
                     >
                       <Volume2 className="w-3.5 h-3.5" />
-                      <span>Hear Awake Letter</span>
+                      <span>Hear</span>
                     </button>
                   </div>
                   <div className="font-ipa text-xs text-[#57534E] dark:text-[#A8A29E]">
@@ -4886,19 +4761,8 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
       {/* =================================================================== */}
       {activeTool === 'roleplay' && (
         <section className="card p-6 space-y-6">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-[#E7E0D6] dark:border-[#2E2924]">
-            <div>
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-[#9E2A2B] dark:text-[#F87171]">
-                <MessageSquare className="w-4 h-4" />
-                <span>Feature #8 · Interactive Branching Conversation Simulator</span>
-              </div>
-              <h2 className="text-xl font-semibold text-[#1C1917] dark:text-[#F5F2EB] mt-0.5">
-                Real-World Situation Role-Play Simulator
-              </h2>
-              <p className="text-xs sm:text-sm text-[#57534E] dark:text-[#A8A29E] mt-0.5">
-                Listen to your conversation partner and choose the most polite, grammatically accurate English response:
-              </p>
-            </div>
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-[#E6E0D4] dark:border-[#2E2924]">
+            <p className="text-sm md:text-[15px] leading-relaxed max-w-[62ch] text-[#57534E] dark:text-[#A8A29E]">Listen to the other person, then choose or say the most polite answer.</p>
 
             <div className="flex flex-wrap items-center gap-2">
               {ROLEPLAY_SCENARIOS.map((sc, idx) => (
@@ -4910,19 +4774,15 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                     setRolePlayTurnIdx(0);
                     setSelectedRolePlayChoice(null);
                   }}
-                  className={`min-h-[38px] px-3.5 py-1.5 rounded-xl border text-xs font-semibold transition-all ${
-                    activeScenarioIdx === idx
-                      ? 'bg-[#9E2A2B] text-white border-[#9E2A2B]'
-                      : 'bg-[#FAF7F2] dark:bg-[#141210] border-[#E7E0D6] dark:border-[#2E2924]'
-                  }`}
+                  className={`pill ${activeScenarioIdx === idx ? 'on' : ''}`}
                 >
-                  Scenario 0{idx + 1} {rolePlayCompletedIds.includes(sc.id) ? '✓' : ''}
+                  Scene {idx + 1} {rolePlayCompletedIds.includes(sc.id) ? '✓' : ''}
                 </button>
               ))}
             </div>
           </div>
 
-          <div className="p-5 rounded-2xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] space-y-4">
+          <div className="p-5 rounded-2xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#2E2924] space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="font-semibold text-[#9E2A2B] dark:text-[#F87171]">
                 {currentScenario.title} · Turn {rolePlayTurnIdx + 1} of{' '}
@@ -4935,14 +4795,14 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                     rate: preferredSpeechRate,
                   })
                 }
-                className="min-h-[36px] px-3 py-1 rounded-lg bg-white dark:bg-[#1F1C18] border border-[#E7E0D6] dark:border-[#2E2924] font-semibold inline-flex items-center gap-1.5"
+                className="min-h-[36px] px-3 py-1 rounded-lg bg-white dark:bg-[#1F1C18] border border-[#E6E0D4] dark:border-[#2E2924] font-semibold inline-flex items-center gap-1.5"
               >
-                <Volume2 className="w-3.5 h-3.5 text-[#9E2A2B]" />
-                <span>Hear Speaker</span>
+                <Volume2 className="w-3.5 h-3.5 text-[#9E2A2B] dark:text-[#F87171]" />
+                <span>Hear it</span>
               </button>
             </div>
 
-            <div className="p-4 rounded-xl bg-white dark:bg-[#1F1C18] border border-[#E7E0D6] dark:border-[#2E2924] space-y-1">
+            <div className="p-4 rounded-xl bg-white dark:bg-[#1F1C18] border border-[#E6E0D4] dark:border-[#2E2924] space-y-1">
               <div className="text-xs font-semibold text-[#57534E] dark:text-[#A8A29E]">
                 {currentRolePlayTurn.speaker}:
               </div>
@@ -4957,30 +4817,30 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
             </div>
 
             {/* Live Branching Rapport & Politeness Meter (Enhancement #4) */}
-            <div className="p-3.5 rounded-xl bg-white dark:bg-[#1F1C18] border border-[#E7E0D6] dark:border-[#2E2924] flex flex-wrap items-center justify-between gap-4 text-xs">
+            <div className="p-3.5 rounded-xl bg-white dark:bg-[#1F1C18] border border-[#E6E0D4] dark:border-[#2E2924] flex flex-wrap items-center justify-between gap-4 text-xs">
               <div className="flex items-center gap-3">
                 <span className="font-bold text-[#1C1917] dark:text-[#F5F2EB]">
-                  Live Counterpart Rapport & Politeness Meter:
+                  How polite you sound
                 </span>
                 <span
                   className={`font-mono font-bold tabular-nums ${
                     rolePlayRapportScore >= 85
-                      ? 'text-[#2D6A4F] dark:text-emerald-400'
+                      ? 'text-[#2D6A4F] dark:text-[#8FCDAE]'
                       : rolePlayRapportScore >= 65
-                      ? 'text-[#D97706]'
-                      : 'text-[#9E2A2B]'
+                      ? 'text-[#B07D2E]'
+                      : 'text-[#9E2A2B] dark:text-[#F87171]'
                   }`}
                 >
                   {rolePlayRapportScore}% ({rolePlayRapportScore >= 85 ? 'Diplomatic C1 Register' : rolePlayRapportScore >= 65 ? 'Polite Standard Register' : 'Direct / Needs Softening'})
                 </span>
               </div>
-              <div className="w-44 h-2 rounded-full bg-stone-200 dark:bg-stone-800 overflow-hidden">
+              <div className="w-44 h-2 rounded-full bg-[#F2EEE6] dark:bg-[#1F1C18] overflow-hidden">
                 <div
                   className={`h-full transition-all duration-300 ${
                     rolePlayRapportScore >= 85
                       ? 'bg-[#2D6A4F]'
                       : rolePlayRapportScore >= 65
-                      ? 'bg-[#D97706]'
+                      ? 'bg-[#B07D2E]'
                       : 'bg-[#9E2A2B]'
                   }`}
                   style={{ width: `${rolePlayRapportScore}%` }}
@@ -4991,23 +4851,19 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
             <div className="space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="text-xs font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
-                  Choose Your Response (or Speak with Your Microphone!):
+                  Your answer
                 </div>
                 <button
                   type="button"
                   disabled={rolePlayListening}
                   onClick={handleSpeakRolePlayResponse}
-                  className={`min-h-[38px] px-3.5 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition-all ${
-                    rolePlayListening
-                      ? 'bg-[#9E2A2B] text-white border-[#9E2A2B] animate-pulse'
-                      : 'bg-white dark:bg-[#1F1C18] border-[#9E2A2B] text-[#9E2A2B] dark:text-[#F87171] hover:bg-[#9E2A2B] hover:text-white'
-                  }`}
+                  className={`pill ${rolePlayListening ? 'on' : ''}`}
                 >
                   <Mic className="w-3.5 h-3.5" />
                   <span>
                     {rolePlayListening
                       ? 'Listening to Your Spoken Response...'
-                      : 'Speak Response with Mic'}
+                      : 'Say it'}
                   </span>
                 </button>
               </div>
@@ -5022,12 +4878,12 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                 <div
                   className={`p-3 rounded-xl border text-xs flex items-center justify-between gap-2 ${
                     rolePlayVoiceResult.passed
-                      ? 'bg-emerald-50 dark:bg-emerald-950/40 border-[#2D6A4F] text-[#2D6A4F] dark:text-emerald-300'
-                      : 'bg-amber-50 dark:bg-amber-950/40 border-[#D97706] text-amber-900 dark:text-amber-200'
+                      ? 'bg-[#E3EFE8] dark:bg-[#15271E] border-[#2D6A4F] text-[#2D6A4F] dark:text-[#8FCDAE]'
+                      : 'bg-amber-50 dark:bg-amber-950/40 border-[#B07D2E] text-amber-900 dark:text-amber-200'
                   }`}
                 >
                   <span>
-                    🎙️ You spoke: “{rolePlayVoiceResult.transcript}”
+                    You said: “{rolePlayVoiceResult.transcript}”
                   </span>
                   <span className="font-ipa font-bold">{rolePlayVoiceResult.score}% Match</span>
                 </div>
@@ -5036,14 +4892,14 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
               {currentRolePlayTurn.choices.map((ch, idx) => {
                 const isSelected = selectedRolePlayChoice === idx;
                 let style =
-                  'bg-white dark:bg-[#1F1C18] border-[#E7E0D6] dark:border-[#2E2924] hover:border-[#9E2A2B]';
+                  'bg-white dark:bg-[#1F1C18] border-[#E6E0D4] dark:border-[#2E2924] hover:border-[#9E2A2B]';
                 if (selectedRolePlayChoice !== null) {
                   if (ch.quality === 'best') {
                     style =
-                      'bg-emerald-50 dark:bg-emerald-950/40 border-[#2D6A4F] text-[#2D6A4F] dark:text-emerald-300 font-semibold';
+                      'bg-[#E3EFE8] dark:bg-[#15271E] border-[#2D6A4F] text-[#2D6A4F] dark:text-[#8FCDAE] font-semibold';
                   } else if (isSelected) {
                     style =
-                      'bg-amber-50 dark:bg-amber-950/40 border-[#D97706] text-amber-900 dark:text-amber-200';
+                      'bg-amber-50 dark:bg-amber-950/40 border-[#B07D2E] text-amber-900 dark:text-amber-200';
                   }
                 }
                 return (
@@ -5071,16 +4927,16 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                         setRolePlayRapportScore((s) => Math.max(30, s - 12));
                       }
                     }}
-                    className={`w-full p-4 rounded-xl border text-left text-xs sm:text-sm transition-all cursor-pointer ${style}`}
+                    className={`opt w-full !flex-col !items-stretch !gap-0 !justify-center ${style}`}
                   >
                     <div>“{ch.text}”</div>
                     {isSelected && (
                       <div className="mt-2 pt-2 border-t border-current/20 text-xs font-normal space-y-1">
                         <div>
-                          <strong>Coaching Feedback:</strong> {ch.feedback}
+                          <strong>Why:</strong> {ch.feedback}
                         </div>
                         <div className="italic opacity-90">
-                          <strong>Counterpart Branching Reaction:</strong>{' '}
+                          <strong>What happens next:</strong>{' '}
                           {ch.quality === 'best'
                             ? `“${currentRolePlayTurn.speaker} nods warmly and appreciates your polite, natural register.”`
                             : ch.quality === 'acceptable'
@@ -5105,7 +4961,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                     }}
                     className="min-h-[40px] px-5 py-2 rounded-xl bg-[#9E2A2B] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                   >
-                    <span>Next Conversation Turn</span>
+                    <span>Next</span>
                     <ArrowRight className="w-4 h-4" />
                   </button>
                 ) : (
@@ -5152,25 +5008,18 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
             onSubmit={handleCreateCustomCard}
             className="lg:col-span-5 card p-6 space-y-4"
           >
-            <div>
-              <div className="text-xs font-semibold text-[#9E2A2B] dark:text-[#F87171]">
-                Feature #9 · Personal Lexicon & Flashcard Creator
-              </div>
-              <h2 className="text-lg font-semibold text-[#1C1917] dark:text-[#F5F2EB] mt-0.5">
-                Add a Word to Your Custom Study Deck
-              </h2>
-            </div>
+            <p className="text-sm md:text-[15px] leading-relaxed max-w-[62ch] text-[#57534E] dark:text-[#A8A29E]">Add a word you want to remember. It joins your own deck.</p>
 
             <div className="space-y-3 text-xs">
               <div>
-                <label className="block font-semibold mb-1">English Word or Phrase *</label>
+                <label className="block font-semibold mb-1">English word or phrase</label>
                 <input
                   type="text"
                   required
                   value={newWordInput}
                   onChange={(e) => setNewWordInput(e.target.value)}
                   placeholder="e.g., Sovereign, Handkerchief, Cupboard"
-                  className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924]"
+                  className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#2E2924]"
                 />
               </div>
 
@@ -5182,7 +5031,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                     value={newIpaInput}
                     onChange={(e) => setNewIpaInput(e.target.value)}
                     placeholder="e.g., /ˈsɒv.rən/"
-                    className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] font-ipa"
+                    className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#2E2924] font-ipa"
                   />
                 </div>
                 <div>
@@ -5190,7 +5039,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                   <select
                     value={newPosInput}
                     onChange={(e) => setNewPosInput(e.target.value)}
-                    className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924]"
+                    className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#2E2924]"
                   >
                     <option value="noun">noun</option>
                     <option value="verb">verb</option>
@@ -5202,36 +5051,36 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
               </div>
 
               <div>
-                <label className="block font-semibold mb-1">Nepali Meaning *</label>
+                <label className="block font-semibold mb-1">Nepali meaning</label>
                 <input
                   type="text"
                   required
                   value={newNepaliInput}
                   onChange={(e) => setNewNepaliInput(e.target.value)}
                   placeholder="e.g., सार्वभौम / रुमाल"
-                  className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] font-nepali"
+                  className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#2E2924] font-nepali"
                 />
               </div>
 
               <div>
-                <label className="block font-semibold mb-1">Silent-Letter or Phonics Note</label>
+                <label className="block font-semibold mb-1">Sound or silent-letter note</label>
                 <input
                   type="text"
                   value={newSilentRuleInput}
                   onChange={(e) => setNewSilentRuleInput(e.target.value)}
                   placeholder="e.g., Silent 'g' before 'n'"
-                  className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924]"
+                  className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#2E2924]"
                 />
               </div>
 
               <div>
-                <label className="block font-semibold mb-1">Example Sentence</label>
+                <label className="block font-semibold mb-1">Example sentence</label>
                 <input
                   type="text"
                   value={newExampleInput}
                   onChange={(e) => setNewExampleInput(e.target.value)}
                   placeholder="e.g., Nepal is an independent sovereign nation."
-                  className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924]"
+                  className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#2E2924]"
                 />
               </div>
 
@@ -5240,7 +5089,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                 className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#9E2A2B] text-white text-xs font-semibold hover:bg-[#872223] inline-flex items-center justify-center gap-1.5"
               >
                 <Plus className="w-4 h-4" />
-                <span>Add Word to Custom Study Deck</span>
+                <span>Add to my deck</span>
               </button>
             </div>
           </form>
@@ -5262,7 +5111,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                 {(() => {
                   const card = customWords[customFlashcardIdx % customWords.length];
                   return (
-                    <div className="p-6 rounded-2xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] text-center space-y-3">
+                    <div className="p-6 rounded-2xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#2E2924] text-center space-y-3">
                       <div className="text-3xl font-bold text-[#1C1917] dark:text-[#F5F2EB]">
                         {card.word}
                       </div>
@@ -5276,17 +5125,17 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                           onClick={() =>
                             speechService.speak(card.word, { rate: preferredSpeechRate })
                           }
-                          className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-white dark:bg-[#1F1C18] border border-[#E7E0D6] dark:border-[#2E2924] text-xs font-semibold inline-flex items-center gap-1.5"
+                          className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-white dark:bg-[#1F1C18] border border-[#E6E0D4] dark:border-[#2E2924] text-xs font-semibold inline-flex items-center gap-1.5"
                         >
-                          <Volume2 className="w-3.5 h-3.5 text-[#9E2A2B]" />
+                          <Volume2 className="w-3.5 h-3.5 text-[#9E2A2B] dark:text-[#F87171]" />
                           <span>1.0x</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => speechService.speak(card.word, { rate: 0.6 })}
-                          className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-white dark:bg-[#1F1C18] border border-[#E7E0D6] dark:border-[#2E2924] text-xs font-semibold inline-flex items-center gap-1.5"
+                          className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-white dark:bg-[#1F1C18] border border-[#E6E0D4] dark:border-[#2E2924] text-xs font-semibold inline-flex items-center gap-1.5"
                         >
-                          <Turtle className="w-3.5 h-3.5 text-[#D97706]" />
+                          <Turtle className="w-3.5 h-3.5 text-[#B07D2E]" />
                           <span>0.65x</span>
                         </button>
                         <button
@@ -5299,8 +5148,8 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                       </div>
 
                       {customCardFlipped && (
-                        <div className="pt-3 border-t border-[#E7E0D6] dark:border-[#2E2924] space-y-1">
-                          <div className="font-nepali text-lg font-bold text-[#2D6A4F] dark:text-emerald-400">
+                        <div className="pt-3 border-t border-[#E6E0D4] dark:border-[#2E2924] space-y-1">
+                          <div className="font-nepali text-lg font-bold text-[#2D6A4F] dark:text-[#8FCDAE]">
                             {card.nepaliMeaning}
                           </div>
                           <div className="text-xs text-[#57534E] dark:text-[#A8A29E]">
@@ -5318,7 +5167,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                               (i) => (i - 1 + customWords.length) % customWords.length
                             );
                           }}
-                          className="text-xs font-semibold text-[#57534E] hover:text-[#1C1917]"
+                          className="text-xs font-semibold text-[#57534E] dark:text-[#A8A29E] hover:text-[#1C1917]"
                         >
                           ← Previous Card
                         </button>
@@ -5328,7 +5177,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                             setCustomCardFlipped(false);
                             setCustomFlashcardIdx((i) => (i + 1) % customWords.length);
                           }}
-                          className="text-xs font-semibold text-[#9E2A2B]"
+                          className="text-xs font-semibold text-[#9E2A2B] dark:text-[#F87171]"
                         >
                           Next Card →
                         </button>
@@ -5342,20 +5191,20 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
             {/* Saved Custom Cards List */}
             <div className="card p-6 space-y-3">
               <div className="text-sm font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
-                Your Custom Vocabulary Cards ({customWords.length})
+                Your cards ({customWords.length})
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {customWords.map((cw) => (
                   <div
                     key={cw.id}
-                    className="p-3.5 rounded-xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] flex items-start justify-between gap-2"
+                    className="p-3.5 rounded-xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#2E2924] flex items-start justify-between gap-2"
                   >
                     <div className="space-y-0.5 text-xs">
                       <div className="font-bold text-sm text-[#1C1917] dark:text-[#F5F2EB]">
                         {cw.word}{' '}
-                        <span className="font-ipa font-normal text-[#57534E]">{cw.ipa}</span>
+                        <span className="font-ipa font-normal text-[#57534E] dark:text-[#A8A29E]">{cw.ipa}</span>
                       </div>
-                      <div className="font-nepali text-[#2D6A4F] dark:text-emerald-400 font-semibold">
+                      <div className="font-nepali text-[#2D6A4F] dark:text-[#8FCDAE] font-semibold">
                         {cw.nepaliMeaning}
                       </div>
                       <div className="text-[11px] text-[#9E2A2B] dark:text-[#F87171]">
@@ -5366,14 +5215,14 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                       <button
                         type="button"
                         onClick={() => speechService.speak(cw.word, { rate: preferredSpeechRate })}
-                        className="p-1.5 rounded-lg text-[#9E2A2B]"
+                        className="p-1.5 rounded-lg text-[#9E2A2B] dark:text-[#F87171]"
                       >
                         <Volume2 className="w-4 h-4" />
                       </button>
                       <button
                         type="button"
                         onClick={() => onRemoveCustomWord(cw.id)}
-                        className="p-1.5 rounded-lg text-[#57534E] hover:text-[#9E2A2B]"
+                        className="p-1.5 rounded-lg text-[#57534E] dark:text-[#A8A29E] hover:text-[#9E2A2B]"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -5391,31 +5240,21 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
       {/* =================================================================== */}
       {activeTool === 'cheatsheets' && (
         <section className="card p-6 space-y-6">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-[#E7E0D6] dark:border-[#2E2924] print:hidden">
-            <div>
-              <div className="text-xs font-semibold text-[#9E2A2B] dark:text-[#F87171]">
-                Feature #12 & Master Vocabulary List · Print-Ready Reference Sheets
-              </div>
-              <h2 className="text-xl font-semibold text-[#1C1917] dark:text-[#F5F2EB] mt-0.5">
-                Master Vocabulary List & Printable Pocket Cheat-Sheets
-              </h2>
-              <p className="text-xs sm:text-sm text-[#57534E] dark:text-[#A8A29E] mt-0.5">
-                Browse the complete curated Silent-Letter & Core Vocabulary List table or switch to the A–Z Silent-Letter Rules and SVO Syntax Formulas—and print/save any view as a clean PDF!
-              </p>
-            </div>
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-[#E6E0D4] dark:border-[#2E2924] print:hidden">
+            <p className="text-sm md:text-[15px] leading-relaxed max-w-[62ch] text-[#57534E] dark:text-[#A8A29E]">Look up words and rules, or print any page as a PDF.</p>
 
             <div className="flex flex-wrap items-center gap-2">
               {(
                 [
                   {
                     id: 'vocab-table' as const,
-                    label: `Master Vocabulary List (${curatedVocabularyList.length})`,
+                    label: `Word list (${curatedVocabularyList.length})`,
                   },
-                  { id: 'silent-rules' as const, label: 'A–Z Silent-Letter Rules' },
-                  { id: 'svo-formulas' as const, label: 'SVO vs. SOV Formulas' },
+                  { id: 'silent-rules' as const, label: 'Silent-letter rules' },
+                  { id: 'svo-formulas' as const, label: 'Word order' },
                   {
                     id: 'mistakes-print' as const,
-                    label: `Personal Notes (${mistakeNotebook.length + customWords.length})`,
+                    label: `My notes (${mistakeNotebook.length + customWords.length})`,
                   },
                 ]
               ).map((t) => (
@@ -5423,11 +5262,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                   key={t.id}
                   type="button"
                   onClick={() => setCheatSheetTab(t.id)}
-                  className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-xs font-semibold ${
-                    cheatSheetTab === t.id
-                      ? 'bg-[#1C1917] text-white dark:bg-[#F5F2EB] dark:text-[#1C1917] border-transparent'
-                      : 'bg-[#FAF7F2] dark:bg-[#141210] border-[#E7E0D6] dark:border-[#2E2924]'
-                  }`}
+                  className={`pill ${cheatSheetTab === t.id ? 'on' : ''}`}
                 >
                   {t.label}
                 </button>
@@ -5439,7 +5274,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                 className="min-h-[38px] px-4 py-1.5 rounded-xl bg-[#9E2A2B] text-white text-xs font-semibold inline-flex items-center gap-1.5"
               >
                 <Printer className="w-3.5 h-3.5" />
-                <span>Print / Save PDF</span>
+                <span>Print or save PDF</span>
               </button>
             </div>
           </div>
@@ -5449,13 +5284,13 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
             <div className="space-y-4">
               <div className="flex flex-col sm:flex-row gap-3 print:hidden">
                 <div className="relative flex-1">
-                  <Search className="w-4 h-4 text-[#57534E] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <Search className="w-4 h-4 text-[#57534E] dark:text-[#A8A29E] absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     value={vocabTableSearch}
                     onChange={(e) => setVocabTableSearch(e.target.value)}
-                    placeholder="Filter vocabulary list by English word, Nepali meaning, IPA, or silent letter..."
-                    className="w-full min-h-[42px] pl-10 pr-4 py-2 rounded-xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] text-xs sm:text-sm"
+                    placeholder="Search words or meanings"
+                    className="w-full min-h-[42px] pl-10 pr-4 py-2 rounded-xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#2E2924] text-xs sm:text-sm"
                   />
                 </div>
                 <select
@@ -5465,34 +5300,34 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                       e.target.value === 'ALL' ? 'ALL' : Number(e.target.value)
                     )
                   }
-                  className="min-h-[42px] px-3.5 py-2 rounded-xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] text-xs font-semibold"
+                  className="w-full sm:w-auto sm:max-w-[320px] min-w-0 min-h-[42px] px-3.5 py-2 rounded-xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#2E2924] text-xs font-semibold"
                 >
                   <option value="ALL">All lessons ({curatedVocabularyList.length} Words)</option>
-                  {lectures.slice(0, 12).map((l) => (
+                  {lectures.map((l) => (
                     <option key={l.id} value={l.lectureNumber}>
-                      Lecture {String(l.lectureNumber).padStart(2, '0')} · {l.level} ({l.category})
+                      {l.lectureNumber}. {l.title}
                     </option>
                   ))}
                 </select>
               </div>
 
-              <div className="overflow-x-auto border border-[#E7E0D6] dark:border-[#2E2924] rounded-xl">
+              <div className="overflow-x-auto border border-[#E6E0D4] dark:border-[#2E2924] rounded-xl">
                 <table className="w-full text-left border-collapse text-xs sm:text-sm">
                   <thead>
-                    <tr className="bg-[#FAF7F2] dark:bg-[#141210] border-b border-[#E7E0D6] dark:border-[#2E2924] text-xs text-[#57534E] dark:text-[#A8A29E]">
-                      <th className="py-3 px-3.5 font-semibold">Word (Silent Highlight)</th>
-                      <th className="py-3 px-3.5 font-semibold">IPA & POS</th>
+                    <tr className="bg-[#FAF8F4] dark:bg-[#141210] border-b border-[#E6E0D4] dark:border-[#2E2924] text-xs text-[#57534E] dark:text-[#A8A29E]">
+                      <th className="py-3 px-3.5 font-semibold">Word</th>
+                      <th className="hidden md:table-cell print:table-cell py-3 px-3.5 font-semibold">IPA & POS</th>
                       <th className="py-3 px-3.5 font-semibold">Nepali Meaning</th>
-                      <th className="py-3 px-3.5 font-semibold">Phonics / Silent Rule</th>
-                      <th className="py-3 px-3.5 font-semibold">Unit</th>
+                      <th className="hidden md:table-cell print:table-cell py-3 px-3.5 font-semibold">Sound note</th>
+                      <th className="hidden md:table-cell print:table-cell py-3 px-3.5 font-semibold">Unit</th>
                       <th className="py-3 px-3.5 font-semibold print:hidden">Audio</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#E7E0D6] dark:divide-[#2E2924]">
-                    {filteredVocabSheet.slice(0, 150).map((item) => (
+                  <tbody className="divide-y divide-[#E6E0D4] dark:divide-[#2E2924]">
+                    {filteredVocabSheet.slice(0, 150).map((item, rowIdx) => (
                       <tr
                         key={item.id}
-                        className="hover:bg-[#FAF7F2]/60 dark:hover:bg-[#141210]/40"
+                        className={`${rowIdx >= sheetRows ? 'hidden print:table-row ' : ''}hover:bg-[#FAF8F4]/60 dark:hover:bg-[#141210]/40`}
                       >
                         <td className="py-2.5 px-3.5 font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
                           {item.segments?.map((seg, i) =>
@@ -5508,16 +5343,16 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                             )
                           )}
                         </td>
-                        <td className="py-2.5 px-3.5 font-ipa text-xs text-[#57534E] dark:text-[#A8A29E]">
+                        <td className="hidden md:table-cell print:table-cell py-2.5 px-3.5 font-ipa text-xs text-[#57534E] dark:text-[#A8A29E]">
                           {item.ipa} · {item.partOfSpeech}
                         </td>
-                        <td className="py-2.5 px-3.5 font-nepali font-medium text-[#2D6A4F] dark:text-emerald-400">
+                        <td className="py-2.5 px-3.5 font-nepali font-medium text-[#2D6A4F] dark:text-[#8FCDAE]">
                           {item.nepaliMeaning}
                         </td>
-                        <td className="py-2.5 px-3.5 text-xs text-[#9E2A2B] dark:text-[#F87171]">
+                        <td className="hidden md:table-cell print:table-cell py-2.5 px-3.5 text-xs text-[#9E2A2B] dark:text-[#F87171]">
                           {item.silentLettersSummary}
                         </td>
-                        <td className="py-2.5 px-3.5 font-ipa text-xs">
+                        <td className="hidden md:table-cell print:table-cell py-2.5 px-3.5 font-ipa text-xs">
                           L{String(item.lectureNumber).padStart(2, '0')} ({item.level})
                         </td>
                         <td className="py-2.5 px-3.5 print:hidden">
@@ -5526,7 +5361,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                             onClick={() =>
                               speechService.speak(item.word, { rate: preferredSpeechRate })
                             }
-                            className="p-1.5 rounded-lg border border-[#E7E0D6] dark:border-[#2E2924] text-[#9E2A2B]"
+                            className="p-1.5 rounded-lg border border-[#E6E0D4] dark:border-[#2E2924] text-[#9E2A2B] dark:text-[#F87171]"
                           >
                             <Volume2 className="w-3.5 h-3.5" />
                           </button>
@@ -5536,6 +5371,11 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                   </tbody>
                 </table>
               </div>
+              {Math.min(150, filteredVocabSheet.length) > sheetRows && (
+                <button type="button" onClick={() => setSheetRows((n) => n + 25)} className="btn btn-g self-center mx-auto print:hidden">
+                  Show 25 more
+                </button>
+              )}
             </div>
           )}
 
@@ -5586,7 +5426,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
               ].map((card) => (
                 <div
                   key={card.cluster}
-                  className="p-4 rounded-xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] space-y-1.5"
+                  className="p-4 rounded-xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#2E2924] space-y-1.5"
                 >
                   <div className="font-bold text-sm text-[#9E2A2B] dark:text-[#F87171]">
                     {card.cluster}
@@ -5627,7 +5467,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
               ].map((f) => (
                 <div
                   key={f.title}
-                  className="p-4 rounded-xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] space-y-2"
+                  className="p-4 rounded-xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#2E2924] space-y-2"
                 >
                   <div className="font-bold text-sm text-[#1C1917] dark:text-[#F5F2EB]">
                     {f.title}
@@ -5654,25 +5494,25 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                 {mistakeNotebook.map((m) => (
                   <div
                     key={m.id}
-                    className="p-3.5 rounded-xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] text-xs space-y-1"
+                    className="p-3.5 rounded-xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#2E2924] text-xs space-y-1"
                   >
                     <div className="font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
                       {m.prompt}
                     </div>
-                    <div className="text-[#2D6A4F] font-bold">Target: {m.correctAnswer}</div>
-                    <div className="text-[#57534E]">{m.explanation}</div>
+                    <div className="text-[#2D6A4F] dark:text-[#8FCDAE] font-bold">Target: {m.correctAnswer}</div>
+                    <div className="text-[#57534E] dark:text-[#A8A29E]">{m.explanation}</div>
                   </div>
                 ))}
                 {customWords.map((cw) => (
                   <div
                     key={cw.id}
-                    className="p-3.5 rounded-xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] text-xs space-y-1"
+                    className="p-3.5 rounded-xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#2E2924] text-xs space-y-1"
                   >
                     <div className="font-bold text-[#1C1917] dark:text-[#F5F2EB]">
                       {cw.word} ({cw.ipa}) — {cw.nepaliMeaning}
                     </div>
-                    <div className="text-[#9E2A2B]">{cw.silentLettersSummary}</div>
-                    <div className="text-[#57534E]">“{cw.englishExample}”</div>
+                    <div className="text-[#9E2A2B] dark:text-[#F87171]">{cw.silentLettersSummary}</div>
+                    <div className="text-[#57534E] dark:text-[#A8A29E]">“{cw.englishExample}”</div>
                   </div>
                 ))}
               </div>
@@ -5686,18 +5526,8 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
       {/* =================================================================== */}
       {activeTool === 'exam-simulator' && (
         <section className="max-w-4xl mx-auto card p-6 sm:p-8 space-y-6">
-          <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-[#E7E0D6] dark:border-[#2E2924]">
-            <div>
-              <div className="text-xs font-semibold text-[#9E2A2B] dark:text-[#F87171]">
-                Timed Diagnostic Mock Test · IELTS / PTE / Job Interview Readiness
-              </div>
-              <h2 className="text-xl sm:text-2xl font-semibold text-[#1C1917] dark:text-[#F5F2EB] mt-0.5">
-                10-Minute Comprehensive Fluency & Orthography Simulator
-              </h2>
-              <p className="text-xs sm:text-sm text-[#57534E] dark:text-[#A8A29E] mt-1">
-                Combines Listening Dictation, Silent-Letter Proofreading, L1 Grammar Error Spotting, and Spoken Response prompts—generating an instant Band/CEFR Score Breakdown with direct links to fix weak areas.
-              </p>
-            </div>
+          <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-[#E6E0D4] dark:border-[#2E2924]">
+            <p className="text-sm md:text-[15px] leading-relaxed max-w-[62ch] text-[#57534E] dark:text-[#A8A29E]">Eight tasks in ten minutes: listening, proofreading, grammar and speaking. You see your score at the end.</p>
 
             {examStarted && !examFinished && (
               <div className="px-4 py-2 rounded-xl bg-[#9E2A2B] text-white font-ipa text-sm font-bold inline-flex items-center gap-2">
@@ -5716,10 +5546,10 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                 <Award className="w-8 h-8" />
               </div>
               <h3 className="text-lg font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
-                Ready for Your 10-Minute IELTS / PTE / Interview Diagnostic?
+                Ready for ten minutes?
               </h3>
               <p className="text-xs sm:text-sm text-[#57534E] dark:text-[#A8A29E] max-w-lg mx-auto">
-                You will complete 8 targeted tasks across 4 sections: Listening Dictation, Silent-Letter Proofreading, SVO & Tense Grammar, and Spoken Interview Responses.
+                The clock starts when you press the button. Find a quiet place and turn your sound on.
               </p>
               <button
                 type="button"
@@ -5733,7 +5563,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                 className="min-h-[48px] px-7 py-3 rounded-xl bg-[#9E2A2B] text-white text-sm font-semibold hover:bg-[#872223] inline-flex items-center gap-2"
               >
                 <Play className="w-4 h-4 fill-current" />
-                <span>Start 10-Minute Diagnostic Exam</span>
+                <span>Start the test</span>
               </button>
             </div>
           ) : examFinished ? (
@@ -5768,8 +5598,8 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
 
               return (
                 <div className="space-y-6">
-                  <div className="p-6 rounded-2xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] text-center space-y-2">
-                    <div className="text-xs font-semibold text-[#2D6A4F] dark:text-emerald-400">
+                  <div className="p-6 rounded-2xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#2E2924] text-center space-y-2">
+                    <div className="text-xs font-semibold text-[#2D6A4F] dark:text-[#8FCDAE]">
                       Diagnostic Assessment Complete
                     </div>
                     <div className="text-3xl font-bold font-ipa text-[#1C1917] dark:text-[#F5F2EB]">
@@ -5790,7 +5620,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                     ].map((s) => (
                       <div
                         key={s.label}
-                        className="p-4 rounded-xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] text-center"
+                        className="p-4 rounded-xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#2E2924] text-center"
                       >
                         <div className="font-ipa text-xl font-bold text-[#1C1917] dark:text-[#F5F2EB]">
                           {s.score}
@@ -5812,7 +5642,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                         {missedItems.map((q) => (
                           <div
                             key={q.id}
-                            className="p-4 rounded-xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] space-y-2 text-xs"
+                            className="p-4 rounded-xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#2E2924] space-y-2 text-xs"
                           >
                             <div className="font-semibold text-[#9E2A2B] dark:text-[#F87171]">
                               {q.sectionLabel}
@@ -5871,7 +5701,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                     </span>
                   </div>
 
-                  <div className="p-5 rounded-2xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] space-y-3">
+                  <div className="p-5 rounded-2xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#2E2924] space-y-3">
                     <div className="text-base sm:text-lg font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
                       {q.prompt}
                     </div>
@@ -5891,15 +5721,15 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                           className="min-h-[40px] px-4 py-2 rounded-xl bg-[#9E2A2B] text-white text-xs font-semibold inline-flex items-center gap-1.5"
                         >
                           <Volume2 className="w-4 h-4" />
-                          <span>Play Exam Audio Prompt (1.0x)</span>
+                          <span>Play</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => speechService.speak(q.audioText!, { rate: 0.75 })}
-                          className="min-h-[40px] px-3.5 py-2 rounded-xl bg-white dark:bg-[#1F1C18] border border-[#E7E0D6] dark:border-[#2E2924] text-xs font-semibold inline-flex items-center gap-1.5"
+                          className="min-h-[40px] px-3.5 py-2 rounded-xl bg-white dark:bg-[#1F1C18] border border-[#E6E0D4] dark:border-[#2E2924] text-xs font-semibold inline-flex items-center gap-1.5"
                         >
-                          <Turtle className="w-4 h-4 text-[#D97706]" />
-                          <span>Play Careful (0.75x)</span>
+                          <Turtle className="w-4 h-4 text-[#B07D2E]" />
+                          <span>Slow</span>
                         </button>
 
                         {q.section === 'speaking' && (
@@ -5921,15 +5751,11 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                                 setExamMicListening(false);
                               }
                             }}
-                            className={`min-h-[40px] px-4 py-2 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 ${
-                              examMicListening
-                                ? 'bg-[#2D6A4F] text-white border-[#2D6A4F] animate-pulse'
-                                : 'bg-white dark:bg-[#1F1C18] border-[#2D6A4F] text-[#2D6A4F]'
-                            }`}
+                            className={`pill ${examMicListening ? 'on' : ''}`}
                           >
                             <Mic className="w-4 h-4" />
                             <span>
-                              {examMicListening ? 'Listening...' : 'Speak Response with Mic'}
+                              {examMicListening ? 'Listening...' : 'Say it'}
                             </span>
                           </button>
                         )}
@@ -5937,7 +5763,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                     )}
 
                     {examMicResult && q.section === 'speaking' && (
-                      <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-[#2D6A4F] text-xs text-[#2D6A4F] dark:text-emerald-300 flex items-center justify-between">
+                      <div className="p-3 rounded-xl bg-[#E3EFE8] dark:bg-[#15271E] border border-[#2D6A4F] text-xs text-[#2D6A4F] dark:text-[#8FCDAE] flex items-center justify-between">
                         <span>You spoke: “{examMicResult.transcript}”</span>
                         <span className="font-ipa font-bold">{examMicResult.score}% Match</span>
                       </div>
@@ -5963,17 +5789,17 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                           className={`w-full p-4 rounded-xl border text-left text-xs sm:text-sm transition-all flex items-center justify-between gap-2 ${
                             isSelected
                               ? 'border-[#9E2A2B] bg-[#9E2A2B]/10 text-[#1C1917] dark:text-[#F5F2EB] font-semibold ring-1 ring-[#9E2A2B]'
-                              : 'bg-[#FAF7F2] dark:bg-[#141210] border-[#E7E0D6] dark:border-[#2E2924]'
+                              : 'bg-[#FAF8F4] dark:bg-[#141210] border-[#E6E0D4] dark:border-[#2E2924]'
                           }`}
                         >
                           <span>{opt}</span>
-                          {isSelected && <Check className="w-4 h-4 text-[#9E2A2B] shrink-0" />}
+                          {isSelected && <Check className="w-4 h-4 text-[#9E2A2B] dark:text-[#F87171] shrink-0" />}
                         </button>
                       );
                     })}
                   </div>
 
-                  <div className="flex items-center justify-between pt-3 border-t border-[#E7E0D6] dark:border-[#2E2924]">
+                  <div className="flex items-center justify-between pt-3 border-t border-[#E6E0D4] dark:border-[#2E2924]">
                     <button
                       type="button"
                       disabled={examQuestionIdx === 0}
@@ -5981,7 +5807,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                         setExamMicResult(null);
                         setExamQuestionIdx((i) => Math.max(0, i - 1));
                       }}
-                      className="min-h-[42px] px-4 py-2 rounded-xl border border-[#E7E0D6] dark:border-[#2E2924] text-xs font-semibold disabled:opacity-40"
+                      className="min-h-[42px] px-4 py-2 rounded-xl border border-[#E6E0D4] dark:border-[#2E2924] text-xs font-semibold disabled:opacity-40"
                     >
                       ← Previous Task
                     </button>
@@ -6021,28 +5847,17 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
       {/* =================================================================== */}
       {activeTool === 'commuter-audio' && (
         <section className="max-w-3xl mx-auto card p-6 sm:p-8 space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#E7E0D6] dark:border-[#2E2924]">
-            <div>
-              <div className="flex items-center gap-2 text-xs font-semibold text-[#9E2A2B] dark:text-[#F87171]">
-                <Radio className={`w-4 h-4 ${commuterPlaying ? 'animate-pulse' : ''}`} />
-                <span>Hands-Free "Commuter Audio Mode" (Podcast Loop)</span>
-              </div>
-              <h2 className="text-xl sm:text-2xl font-semibold text-[#1C1917] dark:text-[#F5F2EB] mt-0.5">
-                Background-Friendly Vocabulary & Sentence Audio Loop
-              </h2>
-              <p className="text-xs sm:text-sm text-[#57534E] dark:text-[#A8A29E] mt-1">
-                Speaks each English word at <strong>1.0x</strong>, pauses <strong>2 seconds</strong> for mental recall, speaks it at <strong>0.75x slow phoneme speed</strong>, and reads the example sentence automatically.
-              </p>
-            </div>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#E6E0D4] dark:border-[#2E2924]">
+            <p className="text-sm md:text-[15px] leading-relaxed max-w-[62ch] text-[#57534E] dark:text-[#A8A29E]">Each word plays at normal speed, waits two seconds, plays slowly, then you hear it in a sentence.</p>
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
               {(
                 [
-                  { id: 'lecture', label: 'Selected Lecture Vocab' },
-                  { id: 'saved', label: `Saved Words (${savedWordIds.length})` },
-                  { id: 'mistakes', label: `Mistake Notebook (${mistakeNotebook.length})` },
+                  { id: 'lecture', label: 'Lesson words' },
+                  { id: 'saved', label: `Saved (${savedWordIds.length})` },
+                  { id: 'mistakes', label: `Mistakes (${mistakeNotebook.length})` },
                 ] as const
               ).map((src) => (
                 <button
@@ -6052,11 +5867,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                     setCommuterSource(src.id);
                     setCommuterTrackIdx(0);
                   }}
-                  className={`min-h-[38px] px-3.5 py-1.5 rounded-xl border text-xs font-semibold ${
-                    commuterSource === src.id
-                      ? 'bg-[#1C1917] dark:bg-[#F5F2EB] text-white dark:text-[#1C1917] border-transparent'
-                      : 'bg-[#FAF7F2] dark:bg-[#141210] border-[#E7E0D6] dark:border-[#2E2924]'
-                  }`}
+                  className={`pill ${commuterSource === src.id ? 'on' : ''}`}
                 >
                   {src.label}
                 </button>
@@ -6070,11 +5881,11 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                   setCommuterLectureNum(Number(e.target.value));
                   setCommuterTrackIdx(0);
                 }}
-                className="min-h-[38px] px-3 py-1.5 rounded-xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] text-xs font-semibold"
+                className="w-full sm:w-auto sm:max-w-[320px] min-w-0 min-h-[38px] px-3 py-1.5 rounded-xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#2E2924] text-xs font-semibold"
               >
-                {lectures.slice(0, 12).map((l) => (
+                {lectures.map((l) => (
                   <option key={l.id} value={l.lectureNumber}>
-                    Lecture {String(l.lectureNumber).padStart(2, '0')}: {l.title}
+                    {l.lectureNumber}. {l.title}
                   </option>
                 ))}
               </select>
@@ -6082,7 +5893,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
           </div>
 
           {currentCommuterTrack && (
-            <div className="p-6 rounded-2xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] text-center space-y-4">
+            <div className="p-6 rounded-2xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#2E2924] text-center space-y-4">
               <div className="flex items-center justify-center gap-2 text-xs font-ipa">
                 <span className="text-[#57534E] dark:text-[#A8A29E]">
                   Track {(commuterTrackIdx % Math.max(1, commuterTracks.length)) + 1} of{' '}
@@ -6090,11 +5901,11 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                 </span>
                 <span>·</span>
                 <span className="px-2.5 py-0.5 rounded-full bg-[#9E2A2B]/10 text-[#9E2A2B] dark:text-[#F87171] font-semibold">
-                  {commuterPhase === 'word-1x' && '🔊 1/4 · Word at 1.0x'}
-                  {commuterPhase === 'pause-2s' && '⏳ 2/4 · 2s Mental Recall Pause'}
-                  {commuterPhase === 'word-075x' && '🐢 3/4 · Word at 0.75x'}
-                  {commuterPhase === 'sentence' && '📖 4/4 · Example Sentence'}
-                  {commuterPhase === 'idle' && 'Paused / Ready'}
+                  {commuterPhase === 'word-1x' && 'Normal speed'}
+                  {commuterPhase === 'pause-2s' && 'Think of the meaning'}
+                  {commuterPhase === 'word-075x' && 'Slow'}
+                  {commuterPhase === 'sentence' && 'In a sentence'}
+                  {commuterPhase === 'idle' && 'Ready'}
                 </span>
               </div>
 
@@ -6104,7 +5915,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
               <div className="font-ipa text-sm text-[#57534E] dark:text-[#A8A29E]">
                 {currentCommuterTrack.ipa} · {currentCommuterTrack.silentLettersSummary}
               </div>
-              <div className="font-nepali text-lg font-semibold text-[#2D6A4F] dark:text-emerald-400">
+              <div className="font-nepali text-lg font-semibold text-[#2D6A4F] dark:text-[#8FCDAE]">
                 {currentCommuterTrack.nepaliMeaning}
               </div>
               <p className="text-sm text-[#1C1917] dark:text-[#F5F2EB] max-w-lg mx-auto">
@@ -6131,12 +5942,12 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                   {commuterPlaying ? (
                     <>
                       <Square className="w-4 h-4" />
-                      <span>Stop Hands-Free Loop</span>
+                      <span>Stop</span>
                     </>
                   ) : (
                     <>
                       <Play className="w-4 h-4 fill-current" />
-                      <span>Start Hands-Free Loop</span>
+                      <span>Start</span>
                     </>
                   )}
                 </button>
@@ -6146,10 +5957,10 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                   onClick={() =>
                     setCommuterTrackIdx((prev) => (prev + 1) % Math.max(1, commuterTracks.length))
                   }
-                  className="min-h-[46px] px-4 py-2.5 rounded-xl border border-[#E7E0D6] dark:border-[#2E2924] bg-white dark:bg-[#1F1C18] text-xs font-semibold inline-flex items-center gap-1.5"
+                  className="min-h-[46px] px-4 py-2.5 rounded-xl border border-[#E6E0D4] dark:border-[#2E2924] bg-white dark:bg-[#1F1C18] text-xs font-semibold inline-flex items-center gap-1.5"
                 >
                   <SkipForward className="w-4 h-4" />
-                  <span>Skip Track</span>
+                  <span>Skip</span>
                 </button>
               </div>
             </div>
@@ -6205,10 +6016,6 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
       {/* =================================================================== */}
       {activeTool === 'srs-review' &&
         (() => {
-          const srsDeck = shuffleWithSeed(curatedVocabularyList, arenaShuffleSeed + 512).slice(
-            0,
-            12
-          );
           const currentSrsWord = srsDeck[srsPageIdx % Math.max(1, srsDeck.length)];
           const ratedCount = Object.keys(srsPageRatedMap).length;
 
@@ -6228,47 +6035,47 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
             : [];
 
           return (
-            <section className="max-w-3xl mx-auto bg-[#FFFDF9] dark:bg-[#292725] border border-[#E8E2D9] dark:border-[#3B3834] rounded-2xl p-5 sm:p-8 space-y-6">
-              <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#E8E2D9] dark:border-[#3B3834]">
+            <section className="max-w-3xl mx-auto card !p-4 sm:!p-7 space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#E6E0D4] dark:border-[#2E2924]">
                 <div>
-                  <span className="text-[10px] font-semibold uppercase tracking-[1px] px-2.5 py-1 rounded-full bg-[#F6EEDF] text-[#946B31]">
-                    WORD {(srsPageIdx % srsDeck.length) + 1} OF {srsDeck.length} · SHUFFLED SET
+                  <span className="text-[10px] font-semibold uppercase tracking-[1px] px-2.5 py-1 rounded-full bg-[#F5EBD6] text-[#6B4D1E]">
+                    WORD {(srsPageIdx % srsDeck.length) + 1} OF {srsDeck.length}
                   </span>
-                  <h2 className="font-serif text-xl sm:text-2xl font-medium text-[#282522] dark:text-[#F1ECE4] mt-2">
-                    12 Shuffled Words Ready for Spaced Repetition Recall
+                  <h2 className="font-serif text-xl sm:text-2xl font-medium text-[#1C1917] dark:text-[#F5F2EB] mt-2">
+                    {dueWords.length > 0 ? 'Words to review today' : 'Nothing is due, so here are words to keep fresh'}
                   </h2>
-                  <p className="text-xs text-[#79736D] dark:text-[#A69F96] mt-0.5">
-                    Test your recall with the 4-option meaning check or flip the card directly, then rate your memory.
+                  <p className="text-xs text-[#6E685F] dark:text-[#A8A29E] mt-0.5">
+                    Pick the meaning, then say how well you knew it. The app brings it back at the right time.
                   </p>
                 </div>
 
-                <div className="flex items-center gap-2 text-xs text-[#79736D] dark:text-[#A69F96]">
+                <div className="flex items-center gap-2 text-xs text-[#6E685F] dark:text-[#A8A29E]">
                   <span>
                     Reviewed:{' '}
-                    <strong className="text-[#282522] dark:text-[#F1ECE4]">
+                    <strong className="text-[#1C1917] dark:text-[#F5F2EB]">
                       {ratedCount} / {srsDeck.length}
                     </strong>
                   </span>
                   <button
                     type="button"
                     onClick={handleReshuffleCurrentArenaTool}
-                    className="px-3 py-1.5 rounded-xl bg-[#F7F4EE] dark:bg-[#1E1D1B] border border-[#E8E2D9] dark:border-[#3B3834] text-xs font-semibold text-[#B7332C] cursor-pointer"
+                    className="px-3 py-1.5 rounded-xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#2E2924] text-xs font-semibold text-[#9E2A2B] dark:text-[#F87171] cursor-pointer"
                   >
-                    New 12-word set ↻
+                    New words
                   </button>
                 </div>
               </div>
 
               {currentSrsWord && (
-                <div className="p-6 sm:p-8 rounded-2xl bg-[#F7F4EE] dark:bg-[#302E2B] border border-[#E8E2D9] dark:border-[#45413C] space-y-5">
+                <div className="p-6 sm:p-8 rounded-2xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#3A332D] space-y-5">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <div className="font-serif text-3xl sm:text-4xl font-medium text-[#282522] dark:text-[#F1ECE4]">
+                      <div className="font-serif text-3xl sm:text-4xl font-medium text-[#1C1917] dark:text-[#F5F2EB]">
                         {currentSrsWord.segments?.map((seg, i) =>
                           seg.silent ? (
                             <span
                               key={i}
-                              className="text-[#B7332C] dark:text-[#F0A59B] underline decoration-dotted underline-offset-4"
+                              className="text-[#9E2A2B] dark:text-[#F87171] underline decoration-dotted underline-offset-4"
                             >
                               {seg.text}
                             </span>
@@ -6277,7 +6084,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                           )
                         )}
                       </div>
-                      <div className="font-ipa text-xs sm:text-sm text-[#79736D] dark:text-[#A69F96] mt-1">
+                      <div className="font-ipa text-xs sm:text-sm text-[#6E685F] dark:text-[#A8A29E] mt-1">
                         {currentSrsWord.ipa} · {currentSrsWord.partOfSpeech}
                       </div>
                     </div>
@@ -6288,7 +6095,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                         onClick={() =>
                           speechService.speak(currentSrsWord.word, { rate: preferredSpeechRate })
                         }
-                        className="px-3.5 py-2 rounded-xl bg-[#FFFDF9] dark:bg-[#292725] border border-[#E8E2D9] dark:border-[#45413C] text-xs font-semibold text-[#B7332C] dark:text-[#F0A59B] inline-flex items-center gap-1.5 cursor-pointer"
+                        className="px-3.5 py-2 rounded-xl bg-[#FFFFFF] dark:bg-[#1A1714] border border-[#E6E0D4] dark:border-[#3A332D] text-xs font-semibold text-[#9E2A2B] dark:text-[#F87171] inline-flex items-center gap-1.5 cursor-pointer"
                       >
                         <Volume2 className="w-3.5 h-3.5" />
                         <span>Hear word</span>
@@ -6297,7 +6104,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                       <button
                         type="button"
                         onClick={() => setSrsPageRevealed((r) => !r)}
-                        className="px-3.5 py-2 rounded-xl bg-[#FFFDF9] dark:bg-[#292725] border border-[#E8E2D9] dark:border-[#45413C] text-xs font-semibold text-[#282522] dark:text-[#F1ECE4] cursor-pointer"
+                        className="px-3.5 py-2 rounded-xl bg-[#FFFFFF] dark:bg-[#1A1714] border border-[#E6E0D4] dark:border-[#3A332D] text-xs font-semibold text-[#1C1917] dark:text-[#F5F2EB] cursor-pointer"
                       >
                         {srsPageRevealed ? 'Hide meaning' : 'Reveal meaning'}
                       </button>
@@ -6306,25 +6113,14 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
 
                   {/* 4-Option Shuffled Quick Meaning Check */}
                   <div className="space-y-2">
-                    <div className="text-xs font-semibold text-[#79736D] dark:text-[#A69F96]">
-                      Select the accurate Nepali meaning (4 shuffled options):
+                    <div className="text-xs font-semibold text-[#6E685F] dark:text-[#A8A29E]">
+                      What does it mean?
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       {srsQuizOptions.map((opt) => {
                         const isPicked = srsPageQuizPicked === opt;
                         const isRight = opt === currentSrsWord.nepaliMeaning;
-                        let cls =
-                          'bg-[#FFFDF9] dark:bg-[#292725] border-[#E8E2D9] dark:border-[#45413C] text-[#282522] dark:text-[#F1ECE4] hover:border-[#B7332C]';
-                        if (srsPageQuizPicked !== null || srsPageRevealed) {
-                          if (isRight) {
-                            cls = `bg-[#EAF2EB] dark:bg-emerald-950/50 border-[#3C705D] text-[#355B3C] dark:text-emerald-300 font-semibold ${
-                              isPicked ? 'animate-correct-pop' : ''
-                            }`;
-                          } else if (isPicked) {
-                            cls =
-                              'bg-[#F8E9E5] dark:bg-red-950/50 border-[#B7332C] text-[#943E36] dark:text-red-300 line-through animate-wrong-shake';
-                          }
-                        }
+                        const cls = answerClass(srsPageQuizPicked !== null || srsPageRevealed ? (isRight ? 'right' : isPicked ? 'wrong' : null) : null, isPicked);
                         return (
                           <button
                             key={opt}
@@ -6341,7 +6137,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                                 speechService.playWrongTone();
                               }
                             }}
-                            className={`px-3.5 py-2.5 rounded-xl border text-left font-nepali text-xs sm:text-sm transition-all cursor-pointer ${cls}`}
+                            className={`opt w-full ${cls}`}
                           >
                             {opt}
                           </button>
@@ -6351,29 +6147,30 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                   </div>
 
                   {srsPageRevealed && (
-                    <div className="pt-4 border-t border-[#E8E2D9] dark:border-[#45413C] space-y-3">
-                      <div className="font-nepali text-lg sm:text-xl font-semibold text-[#3C705D] dark:text-emerald-400">
+                    <div className="pt-4 border-t border-[#E6E0D4] dark:border-[#3A332D] space-y-3">
+                      <div className="font-nepali text-lg sm:text-xl font-semibold text-[#2D6A4F] dark:text-[#8FCDAE]">
                         {currentSrsWord.nepaliMeaning}
                       </div>
-                      <div className="text-xs text-[#B7332C] dark:text-[#F0A59B] font-medium">
+                      <div className="text-xs text-[#9E2A2B] dark:text-[#F87171] font-medium">
                         {currentSrsWord.silentLettersSummary}
                       </div>
-                      <div className="text-xs sm:text-sm text-[#282522] dark:text-[#F1ECE4]">
+                      <div className="text-xs sm:text-sm text-[#1C1917] dark:text-[#F5F2EB]">
                         “{currentSrsWord.englishExample}”
                       </div>
 
                       <div className="pt-2 flex flex-wrap items-center gap-2">
                         {(
                           [
-                            { id: 'again', label: 'Again · 1h', tone: 'hover:border-[#B7332C]' },
-                            { id: 'good', label: 'Good · 1d', tone: 'hover:border-[#A27635]' },
-                            { id: 'easy', label: 'Easy · 3d', tone: 'hover:border-[#3C705D]' },
+                            { id: 'again', label: 'Again soon', tone: 'hover:border-[#9E2A2B]' },
+                            { id: 'good', label: 'I knew it', tone: 'hover:border-[#B07D2E]' },
+                            { id: 'easy', label: 'Easy', tone: 'hover:border-[#2D6A4F]' },
                           ] as const
                         ).map((btn) => (
                           <button
                             key={btn.id}
                             type="button"
                             onClick={() => {
+                              onUpdateWordSRS?.(currentSrsWord.id, btn.id);
                               setSrsPageRatedMap((prev) => ({
                                 ...prev,
                                 [currentSrsWord.id]: btn.id,
@@ -6382,7 +6179,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                               setSrsPageQuizPicked(null);
                               setSrsPageIdx((i) => (i + 1) % srsDeck.length);
                             }}
-                            className={`px-4 py-2 rounded-xl bg-[#FFFDF9] dark:bg-[#292725] border border-[#E8E2D9] dark:border-[#45413C] ${btn.tone} text-xs font-semibold text-[#282522] dark:text-[#F1ECE4] transition-colors cursor-pointer`}
+                            className={`px-4 py-2 rounded-xl bg-[#FFFFFF] dark:bg-[#1A1714] border border-[#E6E0D4] dark:border-[#3A332D] ${btn.tone} text-xs font-semibold text-[#1C1917] dark:text-[#F5F2EB] transition-colors cursor-pointer`}
                           >
                             {btn.label}
                           </button>
@@ -6411,10 +6208,10 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                         title={w.word}
                         className={`h-2 rounded-full transition-all cursor-pointer ${
                           isCurrent
-                            ? 'w-7 bg-[#B7332C]'
+                            ? 'w-7 bg-[#9E2A2B]'
                             : isRated
-                            ? 'w-4 bg-[#3C705D]'
-                            : 'w-4 bg-[#E6E0D7] dark:bg-[#3B3834]'
+                            ? 'w-4 bg-[#2D6A4F]'
+                            : 'w-4 bg-[#E6E0D7] dark:bg-[#2E2924]'
                         }`}
                       />
                     );
@@ -6429,7 +6226,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                       setSrsPageQuizPicked(null);
                       setSrsPageIdx((i) => (i - 1 + srsDeck.length) % srsDeck.length);
                     }}
-                    className="px-3 py-1.5 rounded-lg border border-[#E8E2D9] dark:border-[#3B3834] text-xs font-medium text-[#79736D] hover:text-[#282522] cursor-pointer"
+                    className="px-3 py-1.5 rounded-lg border border-[#E6E0D4] dark:border-[#2E2924] text-xs font-medium text-[#6E685F] dark:text-[#A8A29E] hover:text-[#1C1917] cursor-pointer"
                   >
                     ← Prev word
                   </button>
@@ -6440,7 +6237,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                       setSrsPageQuizPicked(null);
                       setSrsPageIdx((i) => (i + 1) % srsDeck.length);
                     }}
-                    className="px-3 py-1.5 rounded-lg border border-[#E8E2D9] dark:border-[#3B3834] text-xs font-medium text-[#B7332C] cursor-pointer"
+                    className="px-3 py-1.5 rounded-lg border border-[#E6E0D4] dark:border-[#2E2924] text-xs font-medium text-[#9E2A2B] dark:text-[#F87171] cursor-pointer"
                   >
                     Next word →
                   </button>
@@ -6472,15 +6269,15 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
           ).length;
 
           return (
-            <section className="max-w-3xl mx-auto bg-[#FFFDF9] dark:bg-[#292725] border border-[#E8E2D9] dark:border-[#3B3834] rounded-2xl p-5 sm:p-8 space-y-6">
-              <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#E8E2D9] dark:border-[#3B3834]">
+            <section className="max-w-3xl mx-auto card !p-4 sm:!p-7 space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#E6E0D4] dark:border-[#2E2924]">
                 <div>
-                  <span className="text-[10px] font-semibold uppercase tracking-[1px] px-2.5 py-1 rounded-full bg-[#F6EEDF] text-[#946B31]">
+                  <span className="text-[10px] font-semibold uppercase tracking-[1px] px-2.5 py-1 rounded-full bg-[#F5EBD6] text-[#6B4D1E]">
                     QUESTION {(dailyPageIdx % dailyQuestions.length) + 1} OF{' '}
                     {dailyQuestions.length} · {currentQ.badge}
                   </span>
-                  <h2 className="font-serif text-xl sm:text-2xl font-medium text-[#282522] dark:text-[#F1ECE4] mt-2">
-                    10 Shuffled Daily Challenge Questions
+                  <h2 className="font-serif text-xl sm:text-2xl font-medium text-[#1C1917] dark:text-[#F5F2EB] mt-2">
+                    Ten quick questions
                   </h2>
                 </div>
 
@@ -6502,15 +6299,15 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                     }}
                     className={`px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
                       dailyTimerRunning
-                        ? 'bg-[#B7332C] text-white'
-                        : 'bg-[#F8E9E5] dark:bg-[#492D29] text-[#B7332C] dark:text-[#F0A59B]'
+                        ? 'bg-[#9E2A2B] text-white'
+                        : 'bg-[#F8E7E3] dark:bg-[#341A19] text-[#9E2A2B] dark:text-[#F87171]'
                     }`}
                   >
                     <Timer className="w-3.5 h-3.5" />
                     <span>
                       {dailyTimerRunning
                         ? `${dailySecondsLeft}s left (Stop)`
-                        : 'Start 60s Timed Set'}
+                        : 'Play against the clock'}
                     </span>
                   </button>
 
@@ -6518,39 +6315,28 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                     <button
                       type="button"
                       onClick={onOpenDailyChallenge}
-                      className="px-3 py-2 rounded-xl bg-[#F7F4EE] dark:bg-[#1E1D1B] border border-[#E8E2D9] dark:border-[#3B3834] text-xs font-semibold text-[#282522] dark:text-[#F1ECE4] inline-flex items-center gap-1.5 cursor-pointer"
+                      className="px-3 py-2 rounded-xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#2E2924] text-xs font-semibold text-[#1C1917] dark:text-[#F5F2EB] inline-flex items-center gap-1.5 cursor-pointer"
                     >
-                      <Sparkles className="w-3.5 h-3.5 text-[#B7332C]" />
-                      <span>Daily Blitz Modal</span>
+                      <Sparkles className="w-3.5 h-3.5 text-[#9E2A2B] dark:text-[#F87171]" />
+                      <span>Three-question challenge</span>
                     </button>
                   )}
                 </div>
               </div>
 
-              <div className="p-5 sm:p-6 rounded-2xl bg-[#F7F4EE] dark:bg-[#302E2B] border border-[#E8E2D9] dark:border-[#45413C] space-y-4">
+              <div className="p-5 sm:p-6 rounded-2xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#3A332D] space-y-4">
                 <div className="space-y-1">
-                  <h3 className="font-serif text-lg sm:text-xl font-medium text-[#282522] dark:text-[#F1ECE4]">
+                  <h3 className="serif m-0 text-lg sm:text-xl leading-snug text-[#1C1917] dark:text-[#F5F2EB]">
                     {currentQ.prompt}
                   </h3>
-                  <p className="text-xs text-[#79736D] dark:text-[#A69F96]">{currentQ.context}</p>
+                  <p className="m-0 text-[13px] text-[#6E685F] dark:text-[#A8A29E]">{currentQ.context}</p>
                 </div>
 
                 <div className="space-y-2.5">
                   {currentQ.options.map((opt) => {
                     const isPicked = picked === opt;
                     const isRight = opt === currentQ.correctAnswer;
-                    let cls =
-                      'bg-[#FFFDF9] dark:bg-[#292725] border-[#E8E2D9] dark:border-[#48433E] text-[#282522] dark:text-[#F1ECE4] hover:border-[#C68172]';
-                    if (picked) {
-                      if (isRight) {
-                        cls = `bg-[#EAF2EB] dark:bg-emerald-950/50 border-[#88AD8D] text-[#355B3C] dark:text-emerald-300 font-semibold ${
-                          isPicked ? 'animate-correct-pop' : ''
-                        }`;
-                      } else if (isPicked) {
-                        cls =
-                          'bg-[#F8E9E5] dark:bg-red-950/50 border-[#D39A8E] text-[#943E36] dark:text-red-300 animate-wrong-shake';
-                      }
-                    }
+                    const cls = answerClass(picked ? (isRight ? 'right' : isPicked ? 'wrong' : null) : null, isPicked);
                     return (
                       <button
                         key={opt}
@@ -6568,7 +6354,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                             speechService.playWrongTone();
                           }
                         }}
-                        className={`w-full text-left px-4 py-3 rounded-xl border text-xs sm:text-sm transition-all cursor-pointer ${cls}`}
+                        className={`opt w-full ${cls}`}
                       >
                         {opt}
                       </button>
@@ -6577,9 +6363,9 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                 </div>
 
                 {picked && (
-                  <div className="p-3.5 rounded-xl bg-[#FFFDF9] dark:bg-[#292725] border border-[#E8E2D9] dark:border-[#45413C] text-xs text-[#3C705D] dark:text-emerald-400">
+                  <div className="p-3.5 rounded-xl bg-[#FFFFFF] dark:bg-[#1A1714] border border-[#E6E0D4] dark:border-[#3A332D] text-xs text-[#2D6A4F] dark:text-[#8FCDAE]">
                     <strong>
-                      {picked === currentQ.correctAnswer ? '✓ Well spotted! ' : 'Target rule: '}
+                      {picked === currentQ.correctAnswer ? 'Right! ' : 'Remember: '}
                     </strong>
                     {currentQ.explanation}
                   </div>
@@ -6587,9 +6373,9 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                <div className="text-xs text-[#79736D] dark:text-[#A69F96]">
+                <div className="text-xs text-[#6E685F] dark:text-[#A8A29E]">
                   Score:{' '}
-                  <strong className="text-[#282522] dark:text-[#F1ECE4]">
+                  <strong className="text-[#1C1917] dark:text-[#F5F2EB]">
                     {totalRight} of {dailyQuestions.length}
                   </strong>{' '}
                   correct
@@ -6603,10 +6389,10 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                       onClick={() => setDailyPageIdx(q.indexNum)}
                       className={`w-7 h-7 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
                         dailyPageIdx % dailyQuestions.length === q.indexNum
-                          ? 'bg-[#B7332C] text-white border-[#B7332C]'
+                          ? 'bg-[#9E2A2B] text-white border-[#9E2A2B]'
                           : dailyPageAnswers[q.indexNum]
-                          ? 'bg-[#E8F1EB] text-[#3C705D] border-[#88AD8D]'
-                          : 'bg-[#F7F4EE] dark:bg-[#1E1D1B] border-[#E8E2D9] dark:border-[#3B3834]'
+                          ? 'bg-[#E3EFE8] text-[#2D6A4F] dark:text-[#8FCDAE] border-[#2D6A4F]'
+                          : 'bg-[#FAF8F4] dark:bg-[#141210] border-[#E6E0D4] dark:border-[#2E2924]'
                       }`}
                     >
                       {q.indexNum + 1}
@@ -6617,15 +6403,15 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                     <button
                       type="button"
                       onClick={handleReshuffleCurrentArenaTool}
-                      className="px-3.5 py-2 rounded-xl bg-[#3C705D] text-white text-xs font-semibold cursor-pointer"
+                      className="px-3.5 py-2 rounded-xl bg-[#2D6A4F] text-white text-xs font-semibold cursor-pointer"
                     >
-                      Shuffle & Play again ↻
+                      Play again
                     </button>
                   ) : (
                     <button
                       type="button"
                       onClick={() => setDailyPageIdx((i) => (i + 1) % dailyQuestions.length)}
-                      className="px-3.5 py-2 rounded-xl bg-[#B7332C] text-white text-xs font-semibold cursor-pointer"
+                      className="px-3.5 py-2 rounded-xl bg-[#9E2A2B] text-white text-xs font-semibold cursor-pointer"
                     >
                       Next question →
                     </button>

@@ -2391,7 +2391,9 @@ export default function App() {
               onOpenLecture={(id) => openLecture(id, 0)}
               onOpenDailyChallenge={() => setIsDailyChallengeOpen(true)}
               onOpenPhonetics={() => openPhonetics()}
-              dueWordCount={dueSRSWords.length}
+              dueWords={dueSRSWords}
+              onUpdateWordSRS={handleUpdateWordSRS}
+              currentLessonNumber={recommendedLecture?.lectureNumber}
             />
           ) : activeTab === 'progress' ? (
             <ProgressSettingsView

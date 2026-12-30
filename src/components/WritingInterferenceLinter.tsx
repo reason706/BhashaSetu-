@@ -381,29 +381,19 @@ export const WritingInterferenceLinter: React.FC<WritingInterferenceLinterProps>
   }, [draftText]);
 
   return (
-    <div className="bg-white dark:bg-[#1C1917] rounded-2xl border border-[#E6E0D4] dark:border-stone-800 p-5 sm:p-7 shadow-sm space-y-6">
+    <div className="card !p-4 sm:!p-7 space-y-6">
       {/* Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-[#E6E0D4] dark:border-stone-800 pb-5">
-        <div>
-          <p className="text-xs font-semibold text-[#9E2A2B] dark:text-red-400">
-            L1 Interference & Silent-Letter Proofreading Engine
-          </p>
-          <h3 className="font-serif text-xl sm:text-2xl font-bold text-stone-900 dark:text-stone-100 mt-1">
-            Paragraph & Email Writing Checker (Nepali-to-English Linter)
-          </h3>
-          <p className="text-xs sm:text-sm text-stone-600 dark:text-stone-400 mt-1 max-w-2xl">
-            Paste or write any email, IELTS essay paragraph, or message. The deterministic linter detects Nepali postposition habits, stative verb overuse (<em>“I am having”</em>), and silent-letter spelling traps in real time.
-          </p>
-        </div>
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-[#E6E0D4] dark:border-[#2E2924] pb-5">
+        <p className="text-sm md:text-[15px] leading-relaxed max-w-[62ch] text-[#57534E] dark:text-[#A8A29E]">Write or paste an email. The checker finds Nepali habits like “I am having” and common spelling mistakes.</p>
 
         <div className="flex flex-wrap items-center gap-2 self-start">
           {PRESET_WRITING_SAMPLES.map((sample, idx) => (
             <button
               key={sample.id}
               onClick={() => setDraftText(sample.text)}
-              className="px-3 py-2 rounded-xl bg-[#FAF7F2] dark:bg-stone-800 border border-[#E6E0D4] dark:border-stone-700 text-xs font-bold text-stone-800 dark:text-stone-200 hover:border-stone-400 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="px-3 py-2 rounded-xl bg-[#FAF8F4] dark:bg-[#1F1C18] border border-[#E6E0D4] dark:border-[#2E2924] text-xs font-bold text-[#1C1917] dark:text-[#F5F2EB] hover:border-[#DFD7C8] transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
-              Load Sample {idx + 1}
+              Example {idx + 1}
             </button>
           ))}
         </div>
@@ -413,20 +403,20 @@ export const WritingInterferenceLinter: React.FC<WritingInterferenceLinterProps>
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left Column: Writing Canvas */}
         <div className="lg:col-span-7 space-y-3">
-          <div className="flex items-center justify-between text-xs text-stone-500 dark:text-stone-400 font-mono tabular-nums">
+          <div className="flex items-center justify-between text-xs text-[#57534E] dark:text-[#A8A29E] font-mono tabular-nums">
             <span>
-              Words: <strong className="text-stone-900 dark:text-stone-100">{wordCount}</strong> · Issues Detected:{' '}
+              Words: <strong className="text-[#1C1917] dark:text-[#F5F2EB]">{wordCount}</strong> · To fix:{' '}
               <strong
                 className={
                   detectedIssues.length > 0
-                    ? 'text-[#9E2A2B] dark:text-red-400'
-                    : 'text-[#2D6A4F] dark:text-emerald-400'
+                    ? 'text-[#9E2A2B] dark:text-[#F87171]'
+                    : 'text-[#2D6A4F] dark:text-[#8FCDAE]'
                 }
               >
                 {detectedIssues.length}
               </strong>
             </span>
-            <span>Fixes Applied: {fixedCountSession}</span>
+            <span>Fixed: {fixedCountSession}</span>
           </div>
 
           <textarea
@@ -434,7 +424,7 @@ export const WritingInterferenceLinter: React.FC<WritingInterferenceLinterProps>
             onChange={(e) => setDraftText(e.target.value)}
             rows={10}
             placeholder="Type or paste your English email, essay paragraph, or cover letter here..."
-            className="w-full rounded-xl border border-[#E6E0D4] dark:border-stone-700 bg-[#FAF7F2] dark:bg-stone-900 p-4 text-sm sm:text-base text-stone-900 dark:text-stone-100 leading-relaxed focus:outline-none focus:border-stone-900 dark:focus:border-amber-500 transition-colors"
+            className="w-full rounded-xl border border-[#E6E0D4] dark:border-[#2E2924] bg-[#FAF8F4] dark:bg-[#141210] p-4 text-sm sm:text-base text-[#1C1917] dark:text-[#F5F2EB] leading-relaxed focus:outline-none focus:border-[#1C1917] dark:focus:border-amber-500 transition-colors"
           />
 
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -442,25 +432,25 @@ export const WritingInterferenceLinter: React.FC<WritingInterferenceLinterProps>
               <button
                 onClick={() => speechService.speakSentence(draftText, preferredSpeechRate)}
                 disabled={!draftText.trim()}
-                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-stone-900 dark:bg-amber-600 text-white text-xs font-bold hover:opacity-90 transition-opacity cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-40"
+                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#1C1917] dark:bg-[#F5F2EB] text-white dark:text-[#1C1917] text-xs font-bold hover:opacity-90 transition-opacity cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-40"
               >
                 <Volume2 className="w-3.5 h-3.5" />
-                Read Draft Aloud
+                Read aloud
               </button>
               <button
                 onClick={handleCopyPolished}
                 disabled={!draftText.trim()}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#FAF7F2] dark:bg-stone-800 border border-[#E6E0D4] dark:border-stone-700 text-stone-800 dark:text-stone-200 text-xs font-bold hover:bg-stone-200 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#FAF8F4] dark:bg-[#1F1C18] border border-[#E6E0D4] dark:border-[#2E2924] text-[#1C1917] dark:text-[#F5F2EB] text-xs font-bold hover:bg-[#F2EEE6] transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 {copiedPolished ? (
                   <>
-                    <Check className="w-3.5 h-3.5 text-[#2D6A4F]" />
+                    <Check className="w-3.5 h-3.5 text-[#2D6A4F] dark:text-[#8FCDAE]" />
                     Copied!
                   </>
                 ) : (
                   <>
                     <Copy className="w-3.5 h-3.5" />
-                    Copy Text
+                    Copy
                   </>
                 )}
               </button>
@@ -472,7 +462,7 @@ export const WritingInterferenceLinter: React.FC<WritingInterferenceLinterProps>
                 className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#2D6A4F] text-white text-xs font-bold hover:bg-emerald-800 transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 <Sparkles className="w-3.5 h-3.5" />
-                Fix All {detectedIssues.length} Issues Instantly
+                Fix all {detectedIssues.length} 
               </button>
             )}
           </div>
@@ -480,18 +470,18 @@ export const WritingInterferenceLinter: React.FC<WritingInterferenceLinterProps>
 
         {/* Right Column: Diagnostic Cards */}
         <div className="lg:col-span-5 space-y-3">
-          <div className="text-xs font-bold text-stone-900 dark:text-stone-100 flex items-center justify-between">
-            <span>Real-Time Grammar & Spelling Diagnostics</span>
-            <span className="font-mono text-stone-500">{detectedIssues.length} active</span>
+          <div className="text-xs font-bold text-[#1C1917] dark:text-[#F5F2EB] flex items-center justify-between">
+            <span>What to fix</span>
+            <span className="font-mono text-[#57534E] dark:text-[#A8A29E]">{detectedIssues.length} active</span>
           </div>
 
           {detectedIssues.length === 0 ? (
-            <div className="rounded-xl border border-emerald-300 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30 p-5 space-y-2">
-              <div className="flex items-center gap-2 text-[#2D6A4F] dark:text-emerald-400 font-bold text-sm">
+            <div className="rounded-xl border border-[#A9CDB9] dark:border-[#2B5A45] bg-[#E3EFE8] dark:bg-[#15271E] p-5 space-y-2">
+              <div className="flex items-center gap-2 text-[#2D6A4F] dark:text-[#8FCDAE] font-bold text-sm">
                 <CheckCircle2 className="w-5 h-5" />
                 Zero Nepali-Interference or Silent-Letter Errors Found!
               </div>
-              <p className="text-xs text-stone-600 dark:text-stone-300 leading-relaxed">
+              <p className="text-xs text-[#57534E] dark:text-[#F5F2EB] leading-relaxed">
                 Your paragraph uses natural English verb tenses, accurate prepositions, and clean silent-letter orthography.
               </p>
             </div>
@@ -500,10 +490,10 @@ export const WritingInterferenceLinter: React.FC<WritingInterferenceLinterProps>
               {detectedIssues.map((issue) => (
                 <div
                   key={issue.id}
-                  className="rounded-xl border border-[#E6E0D4] dark:border-stone-800 bg-[#FAF7F2] dark:bg-stone-900 p-4 space-y-2.5"
+                  className="rounded-xl border border-[#E6E0D4] dark:border-[#2E2924] bg-[#FAF8F4] dark:bg-[#141210] p-4 space-y-2.5"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-semibold text-[#9E2A2B] dark:text-amber-400">
+                    <span className="text-[11px] font-semibold text-[#9E2A2B] dark:text-[#F87171]">
                       {issue.rule.categoryLabel}
                     </span>
                     <button
@@ -515,19 +505,19 @@ export const WritingInterferenceLinter: React.FC<WritingInterferenceLinterProps>
                   </div>
 
                   <div className="text-xs font-mono flex flex-wrap items-center gap-2">
-                    <span className="line-through text-[#9E2A2B] dark:text-red-400 font-bold">
+                    <span className="line-through text-[#9E2A2B] dark:text-[#F87171] font-bold">
                       {issue.matchedText}
                     </span>
-                    <span className="text-stone-400">→</span>
-                    <span className="text-[#2D6A4F] dark:text-emerald-400 font-bold">
+                    <span className="text-[#57534E] dark:text-[#A8A29E]">→</span>
+                    <span className="text-[#2D6A4F] dark:text-[#8FCDAE] font-bold">
                       {issue.suggestedText}
                     </span>
                   </div>
 
-                  <div className="text-xs font-bold text-stone-900 dark:text-stone-100">
+                  <div className="text-xs font-bold text-[#1C1917] dark:text-[#F5F2EB]">
                     {issue.rule.ruleTitle}
                   </div>
-                  <p className="text-xs text-stone-600 dark:text-stone-400 leading-relaxed">
+                  <p className="text-xs text-[#57534E] dark:text-[#A8A29E] leading-relaxed">
                     {issue.rule.explanationEn}
                   </p>
                   {showNepali && (
@@ -555,9 +545,9 @@ export const WritingInterferenceLinter: React.FC<WritingInterferenceLinterProps>
                             explanation: issue.rule.explanationEn,
                           })
                         }
-                        className="text-[11px] font-semibold text-stone-500 hover:text-stone-900 dark:hover:text-stone-200 underline cursor-pointer"
+                        className="text-[11px] font-semibold text-[#57534E] dark:text-[#A8A29E] hover:text-[#1C1917] dark:hover:text-stone-200 underline cursor-pointer"
                       >
-                        + Save Rule to Mistake Notebook
+                        Save to my mistakes
                       </button>
                     </div>
                   )}

@@ -387,3 +387,21 @@ Settings, Dictionary, Welcome / About / Pop-ups.
 
 Left alone: sidebar, bottom bar, Lessons, Phonetics, every tool screen, badges, charts, cloud sync.
 Previous files are in `backup/pre-polish-2026-12-30/`.
+
+
+---
+
+# Practice tool screens (all 19)
+
+| Where | Changed |
+|---|---|
+| Every tool | One heading instead of two, and one plain sentence that says what to do. Selected buttons, answer colours and cards look the same in every tool. |
+| Confusables, Nepali interference, Connected speech | One question at a time with a progress bar, a score at the end and "New set". "See all" still shows the full list. |
+| Spaced repetition | Shows the words that are due, and saves the rating so the word comes back at the right time. Before, it showed random words and saved nothing. |
+| Commuter audio, Study sheets | The lesson list has all 74 lessons (it had 12). The audio player starts on the learner's own lesson. |
+| Study sheets | 25 rows at a time on screen, three columns on phones. Printing still gives every row and column. |
+| Minimal pair lab | No longer scrolls sideways on phones. |
+| Role-play | Feedback sits under the answer, not beside it. |
+
+New file: `src/components/learn/CardDeck.tsx`. Previous files are in `backup/pre-tools-2026-12-30/`.
+Left alone: questions, answers, timers, scoring, voice checks, recording and mistake saving.

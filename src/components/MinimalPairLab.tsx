@@ -412,59 +412,33 @@ export const MinimalPairLab: React.FC<MinimalPairLabProps> = ({
   };
 
   return (
-    <div className="bg-white dark:bg-[#1C1917] rounded-2xl border border-[#E6E0D4] dark:border-stone-800 p-5 sm:p-7 shadow-sm space-y-6">
+    <div className="card !p-4 sm:!p-7 space-y-6">
       {/* Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-[#E6E0D4] dark:border-stone-800 pb-5">
-        <div>
-          <p className="text-xs font-semibold text-[#9E2A2B] dark:text-red-400">
-            Phoneme Contrast & Acoustic Discrimination Lab
-          </p>
-          <h3 className="font-serif text-xl sm:text-2xl font-bold text-stone-900 dark:text-stone-100 mt-1">
-            Minimal Pair Ear-Training & Pronunciation Studio
-          </h3>
-          <p className="text-xs sm:text-sm text-stone-600 dark:text-stone-400 mt-1 max-w-2xl">
-            Train your ear and mouth to separate English phoneme pairs that commonly merge in Nepali speech (
-            <span className="font-mono font-semibold">/v/ vs /w/</span> ·{' '}
-            <span className="font-mono font-semibold">/s/ vs /ʃ/</span> ·{' '}
-            <span className="font-mono font-semibold">/f/ vs /p/</span> ·{' '}
-            <span className="font-mono font-semibold">/θ/ vs /t/</span>).
-          </p>
-        </div>
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-[#E6E0D4] dark:border-[#2E2924] pb-5">
+        <p className="text-sm md:text-[15px] leading-relaxed max-w-[62ch] text-[#57534E] dark:text-[#A8A29E]">Two sounds that are easy to mix up. Hear both, see how the mouth moves, then test your ear.</p>
 
         {/* Mode Switcher */}
-        <div className="flex items-center gap-1.5 bg-[#F5F0E6] dark:bg-stone-900 p-1.5 rounded-xl border border-[#E6E0D4] dark:border-stone-800 self-start">
+        <div className="seg self-start max-w-full [&>button]:!px-3">
           <button
             onClick={() => setActiveMode('explore')}
-            className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
-              activeMode === 'explore'
-                ? 'bg-stone-900 dark:bg-amber-600 text-white shadow-sm'
-                : 'text-stone-600 dark:text-stone-300 hover:text-stone-900'
-            }`}
+            className={activeMode === 'explore' ? 'on' : ''}
           >
-            1. Side-by-Side Compare
+            Compare
           </button>
           <button
             onClick={() => {
               setActiveMode('ear-quiz');
               startNewEarQuestion(0);
             }}
-            className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
-              activeMode === 'ear-quiz'
-                ? 'bg-[#9E2A2B] text-white shadow-sm'
-                : 'text-stone-600 dark:text-stone-300 hover:text-stone-900'
-            }`}
+            className={activeMode === 'ear-quiz' ? 'on' : ''}
           >
-            2. Blind Ear Quiz
+            Ear quiz
           </button>
           <button
             onClick={() => setActiveMode('voice-duel')}
-            className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
-              activeMode === 'voice-duel'
-                ? 'bg-[#2D6A4F] text-white shadow-sm'
-                : 'text-stone-600 dark:text-stone-300 hover:text-stone-900'
-            }`}
+            className={activeMode === 'voice-duel' ? 'on' : ''}
           >
-            3. Voice Contrast Duel
+            Say it
           </button>
         </div>
       </div>
@@ -482,18 +456,18 @@ export const MinimalPairLab: React.FC<MinimalPairLabProps> = ({
               }}
               className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
                 isSelected
-                  ? 'bg-[#FAF7F2] dark:bg-stone-800 border-[#9E2A2B] dark:border-amber-500 shadow-sm'
-                  : 'bg-white dark:bg-stone-900/60 border-[#E6E0D4] dark:border-stone-800 hover:border-stone-400'
+                  ? 'bg-[#FAF8F4] dark:bg-[#1F1C18] border-[#9E2A2B] dark:border-[#F5F2EB] shadow-sm'
+                  : 'bg-white dark:bg-[#141210] border-[#E6E0D4] dark:border-[#2E2924] hover:border-[#DFD7C8]'
               }`}
             >
-              <div className="font-mono text-sm font-bold text-[#9E2A2B] dark:text-amber-400">
+              <div className="font-mono text-sm font-bold text-[#9E2A2B] dark:text-[#F87171]">
                 {group.contrastBadge}
               </div>
-              <div className="text-xs font-bold text-stone-900 dark:text-stone-100 mt-1 line-clamp-1">
+              <div className="text-xs font-bold text-[#1C1917] dark:text-[#F5F2EB] mt-1 line-clamp-1">
                 {group.title.replace(/\/.*\/ Contrast /, '')}
               </div>
               {showNepali && (
-                <div className="text-[11px] text-stone-500 dark:text-stone-400 mt-0.5 line-clamp-1">
+                <div className="text-[11px] text-[#57534E] dark:text-[#A8A29E] mt-0.5 line-clamp-1">
                   {group.nepaliTitle}
                 </div>
               )}
@@ -503,11 +477,11 @@ export const MinimalPairLab: React.FC<MinimalPairLabProps> = ({
       </div>
 
       {/* Linguistic Coaching Banner */}
-      <div className="bg-[#FAF7F2] dark:bg-stone-900/90 rounded-xl p-4 border border-[#E6E0D4] dark:border-stone-800 space-y-1.5">
-        <div className="text-xs font-bold text-stone-900 dark:text-stone-100">
-          Why Nepali Speakers Mix {activeGroup.contrastBadge}:
+      <div className="bg-[#FAF8F4] dark:bg-[#141210] rounded-xl p-4 border border-[#E6E0D4] dark:border-[#2E2924] space-y-1.5">
+        <div className="text-xs font-bold text-[#1C1917] dark:text-[#F5F2EB]">
+          Why {activeGroup.contrastBadge} is hard
         </div>
-        <p className="text-xs sm:text-sm text-stone-700 dark:text-stone-300 leading-relaxed">
+        <p className="text-xs sm:text-sm text-[#57534E] dark:text-[#F5F2EB] leading-relaxed">
           {activeGroup.whyNepaliLearnersMix}
         </p>
         {showNepali && (
@@ -523,7 +497,7 @@ export const MinimalPairLab: React.FC<MinimalPairLabProps> = ({
           {activeGroup.pairs.map((pair) => (
             <div
               key={pair.id}
-              className="rounded-xl border border-[#E6E0D4] dark:border-stone-800 p-4 sm:p-5 bg-white dark:bg-stone-900/50 space-y-4"
+              className="rounded-xl border border-[#E6E0D4] dark:border-[#2E2924] p-4 sm:p-5 bg-white dark:bg-[#141210] space-y-4"
             >
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {[
@@ -532,32 +506,32 @@ export const MinimalPairLab: React.FC<MinimalPairLabProps> = ({
                 ].map(({ side, data }) => (
                   <div
                     key={side}
-                    className="rounded-xl border border-[#E6E0D4] dark:border-stone-800 p-4 bg-[#FAF7F2] dark:bg-stone-900 flex flex-col justify-between gap-3"
+                    className="rounded-xl border border-[#E6E0D4] dark:border-[#2E2924] p-4 bg-[#FAF8F4] dark:bg-[#141210] flex flex-col justify-between gap-3"
                   >
                     <div>
                       <div className="flex items-center justify-between gap-2">
                         <div>
-                          <span className="text-xs font-mono font-bold text-[#9E2A2B] dark:text-amber-400">
+                          <span className="text-xs font-mono font-bold text-[#9E2A2B] dark:text-[#F87171]">
                             Phoneme {data.phonemeSymbol}
                           </span>
-                          <h4 className="font-serif text-2xl font-bold text-stone-900 dark:text-stone-100">
+                          <h4 className="font-serif text-2xl font-bold text-[#1C1917] dark:text-[#F5F2EB]">
                             {data.word}
                           </h4>
-                          <span className="font-mono text-xs text-stone-500 dark:text-stone-400">
+                          <span className="font-mono text-xs text-[#57534E] dark:text-[#A8A29E]">
                             {data.ipa} · {data.nepaliMeaning}
                           </span>
                         </div>
                         <div className="flex items-center gap-1.5">
                           <button
                             onClick={() => speechService.speakWord(data.word, preferredSpeechRate)}
-                            className="p-2.5 rounded-lg bg-stone-900 dark:bg-amber-600 text-white hover:opacity-90 transition-opacity cursor-pointer"
+                            className="p-2.5 rounded-lg bg-[#1C1917] dark:bg-[#F5F2EB] text-white dark:text-[#1C1917] hover:opacity-90 transition-opacity cursor-pointer"
                             title={`Listen to ${data.word}`}
                           >
                             <Volume2 className="w-4 h-4" />
                           </button>
                           <button
                             onClick={() => speechService.speakWord(data.word, 0.65)}
-                            className="p-2.5 rounded-lg bg-white dark:bg-stone-800 border border-[#E6E0D4] dark:border-stone-700 text-stone-700 dark:text-stone-300 hover:bg-stone-100 transition-colors cursor-pointer"
+                            className="p-2.5 rounded-lg bg-white dark:bg-[#1F1C18] border border-[#E6E0D4] dark:border-[#2E2924] text-[#57534E] dark:text-[#F5F2EB] hover:bg-[#F2EEE6] transition-colors cursor-pointer"
                             title={`Slow 0.65x playback for ${data.word}`}
                           >
                             <Turtle className="w-4 h-4" />
@@ -565,15 +539,15 @@ export const MinimalPairLab: React.FC<MinimalPairLabProps> = ({
                         </div>
                       </div>
 
-                      <div className="mt-3 pt-3 border-t border-[#E6E0D4] dark:border-stone-800 space-y-1 text-xs">
-                        <p className="text-stone-700 dark:text-stone-300 font-medium">
-                          <strong className="text-stone-900 dark:text-stone-100">Mouth Cue:</strong>{' '}
+                      <div className="mt-3 pt-3 border-t border-[#E6E0D4] dark:border-[#2E2924] space-y-1 text-xs">
+                        <p className="text-[#57534E] dark:text-[#F5F2EB] font-medium">
+                          <strong className="text-[#1C1917] dark:text-[#F5F2EB]">Mouth:</strong>{' '}
                           {data.articulationCue}
                         </p>
                         {showNepali && (
-                          <p className="text-stone-500 dark:text-stone-400">{data.nepaliCue}</p>
+                          <p className="text-[#57534E] dark:text-[#A8A29E]">{data.nepaliCue}</p>
                         )}
-                        <p className="text-stone-600 dark:text-stone-400 italic pt-1">
+                        <p className="text-[#57534E] dark:text-[#A8A29E] italic pt-1">
                           “{data.exampleSentence}”
                         </p>
                       </div>
@@ -582,9 +556,9 @@ export const MinimalPairLab: React.FC<MinimalPairLabProps> = ({
                 ))}
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#E6E0D4] dark:border-stone-800 text-xs">
-                <span className="text-stone-600 dark:text-stone-400">
-                  Compare back-to-back to lock the acoustic difference in your ear:
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#E6E0D4] dark:border-[#2E2924] text-xs">
+                <span className="text-[#57534E] dark:text-[#A8A29E]">
+                  Hear them one after the other
                 </span>
                 <button
                   onClick={() => {
@@ -593,10 +567,10 @@ export const MinimalPairLab: React.FC<MinimalPairLabProps> = ({
                       0.82
                     );
                   }}
-                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#F5F0E6] dark:bg-stone-800 text-stone-900 dark:text-stone-100 font-bold hover:bg-[#E6E0D4] transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#EFE9DD] dark:bg-[#1F1C18] text-[#1C1917] dark:text-[#F5F2EB] font-bold hover:bg-[#E6E0D4] transition-colors cursor-pointer"
                 >
-                  <Headphones className="w-3.5 h-3.5 text-[#9E2A2B] dark:text-amber-400" />
-                  Play Both Back-to-Back ({pair.wordA.word} → {pair.wordB.word})
+                  <Headphones className="w-3.5 h-3.5 text-[#9E2A2B] dark:text-[#F87171]" />
+                  Play both ({pair.wordA.word} → {pair.wordB.word})
                 </button>
               </div>
             </div>
@@ -606,17 +580,17 @@ export const MinimalPairLab: React.FC<MinimalPairLabProps> = ({
 
       {/* MODE 2: BLIND EAR-TRAINING QUIZ */}
       {activeMode === 'ear-quiz' && (
-        <div className="rounded-2xl border border-[#E6E0D4] dark:border-stone-800 p-5 sm:p-6 bg-[#FAF7F2] dark:bg-stone-900 space-y-5">
+        <div className="rounded-2xl border border-[#E6E0D4] dark:border-[#2E2924] p-5 sm:p-6 bg-[#FAF8F4] dark:bg-[#141210] space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
-              <span className="text-xs font-semibold text-[#9E2A2B] dark:text-amber-400">
-                Blind Acoustic Discrimination Test · {activeGroup.contrastBadge}
+              <span className="text-xs font-semibold text-[#9E2A2B] dark:text-[#F87171]">
+                Ear quiz · {activeGroup.contrastBadge}
               </span>
-              <h4 className="font-serif text-lg sm:text-xl font-bold text-stone-900 dark:text-stone-100 mt-0.5">
-                Listen to the Mystery Word & Identify the Exact Phoneme
+              <h4 className="font-serif text-lg sm:text-xl font-bold text-[#1C1917] dark:text-[#F5F2EB] mt-0.5">
+                Which word do you hear?
               </h4>
             </div>
-            <div className="flex items-center gap-4 text-xs font-mono tabular-nums text-stone-700 dark:text-stone-300">
+            <div className="flex items-center gap-4 text-xs font-mono tabular-nums text-[#57534E] dark:text-[#F5F2EB]">
               <span>
                 Score: <strong>{earQuizScore}/{earQuizAttempts}</strong>
               </span>
@@ -628,32 +602,32 @@ export const MinimalPairLab: React.FC<MinimalPairLabProps> = ({
           </div>
 
           {/* Mystery Audio Trigger Box */}
-          <div className="bg-white dark:bg-[#1C1917] rounded-xl p-5 border border-[#E6E0D4] dark:border-stone-800 flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div className="bg-white dark:bg-[#1C1917] rounded-xl p-5 border border-[#E6E0D4] dark:border-[#2E2924] flex flex-col sm:flex-row items-center justify-between gap-4">
             <div className="space-y-1 text-center sm:text-left">
-              <div className="text-sm font-bold text-stone-900 dark:text-stone-100">
+              <div className="text-sm font-bold text-[#1C1917] dark:text-[#F5F2EB]">
                 {selectedGuess === null
-                  ? 'Mystery Word Hidden — Click Play to Listen Carefully'
+                  ? 'Press play and listen'
                   : `Revealed: "${mysteryWordObj.word}" (${mysteryWordObj.ipa})`}
               </div>
-              <p className="text-xs text-stone-500 dark:text-stone-400">
-                Pay close attention to the initial consonant onset ({currentQuizPair.wordA.phonemeSymbol} vs{' '}
+              <p className="text-xs text-[#57534E] dark:text-[#A8A29E]">
+                Listen to the first sound ({currentQuizPair.wordA.phonemeSymbol} vs{' '}
                 {currentQuizPair.wordB.phonemeSymbol}).
               </p>
             </div>
             <div className="flex items-center gap-2.5">
               <button
                 onClick={() => handlePlayMysteryAudio(preferredSpeechRate)}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#9E2A2B] text-white text-xs font-bold hover:bg-red-800 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#9E2A2B] text-white text-xs font-bold hover:bg-[#872223] transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 <Volume2 className="w-4 h-4" />
-                {hasPlayedMysteryAudio ? 'Replay Mystery Word (1.0x)' : 'Play Mystery Word (1.0x)'}
+                {hasPlayedMysteryAudio ? 'Play again' : 'Play'}
               </button>
               <button
                 onClick={() => handlePlayMysteryAudio(0.65)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-stone-200 dark:bg-stone-800 text-stone-800 dark:text-stone-200 text-xs font-bold hover:bg-stone-300 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-[#F2EEE6] dark:bg-[#1F1C18] text-[#1C1917] dark:text-[#F5F2EB] text-xs font-bold hover:bg-stone-300 transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 <Turtle className="w-4 h-4" />
-                0.65x Slow
+                Slow
               </button>
             </div>
           </div>
@@ -666,10 +640,10 @@ export const MinimalPairLab: React.FC<MinimalPairLabProps> = ({
             ].map(({ side, item }) => {
               const isSelected = selectedGuess === side;
               const isCorrectChoice = quizTargetSide === side;
-              let borderStyle = 'border-[#E6E0D4] dark:border-stone-800 bg-white dark:bg-[#1C1917]';
+              let borderStyle = 'border-[#E6E0D4] dark:border-[#2E2924] bg-white dark:bg-[#1C1917]';
               if (selectedGuess !== null) {
                 if (isCorrectChoice) {
-                  borderStyle = 'border-[#2D6A4F] bg-emerald-50/70 dark:bg-emerald-950/30';
+                  borderStyle = 'border-[#2D6A4F] bg-[#E3EFE8] dark:bg-[#15271E]';
                 } else if (isSelected) {
                   borderStyle = 'border-[#9E2A2B] bg-red-50/70 dark:bg-red-950/30';
                 }
@@ -683,23 +657,23 @@ export const MinimalPairLab: React.FC<MinimalPairLabProps> = ({
                   className={`p-5 rounded-xl border-2 text-left transition-all cursor-pointer ${borderStyle}`}
                 >
                   <div className="flex items-center justify-between">
-                    <span className="font-mono text-xs font-bold text-[#9E2A2B] dark:text-amber-400">
+                    <span className="font-mono text-xs font-bold text-[#9E2A2B] dark:text-[#F87171]">
                       Option {side} · Phoneme {item.phonemeSymbol}
                     </span>
                     {selectedGuess !== null && isCorrectChoice && (
-                      <CheckCircle2 className="w-5 h-5 text-[#2D6A4F]" />
+                      <CheckCircle2 className="w-5 h-5 text-[#2D6A4F] dark:text-[#8FCDAE]" />
                     )}
                     {selectedGuess !== null && isSelected && !isCorrectChoice && (
-                      <XCircle className="w-5 h-5 text-[#9E2A2B]" />
+                      <XCircle className="w-5 h-5 text-[#9E2A2B] dark:text-[#F87171]" />
                     )}
                   </div>
-                  <div className="font-serif text-2xl font-bold text-stone-900 dark:text-stone-100 mt-1">
+                  <div className="font-serif text-2xl font-bold text-[#1C1917] dark:text-[#F5F2EB] mt-1">
                     {item.word}
                   </div>
-                  <div className="font-mono text-xs text-stone-500 dark:text-stone-400 mt-0.5">
+                  <div className="font-mono text-xs text-[#57534E] dark:text-[#A8A29E] mt-0.5">
                     {item.ipa} · {item.nepaliMeaning}
                   </div>
-                  <p className="text-xs text-stone-600 dark:text-stone-400 mt-2">
+                  <p className="text-xs text-[#57534E] dark:text-[#A8A29E] mt-2">
                     {item.articulationCue}
                   </p>
                 </button>
@@ -708,14 +682,14 @@ export const MinimalPairLab: React.FC<MinimalPairLabProps> = ({
           </div>
 
           {selectedGuess !== null && (
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-3 border-t border-[#E6E0D4] dark:border-stone-800">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-3 border-t border-[#E6E0D4] dark:border-[#2E2924]">
               <div className="text-xs sm:text-sm">
                 {selectedGuess === quizTargetSide ? (
-                  <span className="font-bold text-[#2D6A4F] dark:text-emerald-400">
-                    Spot on! You accurately distinguished {mysteryWordObj.word} ({mysteryWordObj.ipa}).
+                  <span className="font-bold text-[#2D6A4F] dark:text-[#8FCDAE]">
+                    Right! It was {mysteryWordObj.word} ({mysteryWordObj.ipa}).
                   </span>
                 ) : (
-                  <span className="font-bold text-[#9E2A2B] dark:text-red-400">
+                  <span className="font-bold text-[#9E2A2B] dark:text-[#F87171]">
                     The spoken word was “{mysteryWordObj.word}” ({mysteryWordObj.ipa}). Cue:{' '}
                     {mysteryWordObj.articulationCue}
                   </span>
@@ -723,7 +697,7 @@ export const MinimalPairLab: React.FC<MinimalPairLabProps> = ({
               </div>
               <button
                 onClick={() => startNewEarQuestion(quizPairIndex + 1)}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-stone-900 dark:bg-amber-600 text-white text-xs font-bold hover:opacity-90 transition-opacity cursor-pointer self-start sm:self-auto whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#1C1917] dark:bg-[#F5F2EB] text-white dark:text-[#1C1917] text-xs font-bold hover:opacity-90 transition-opacity cursor-pointer self-start sm:self-auto whitespace-nowrap shrink-0"
               >
                 Next Ear-Training Pair
                 <ArrowRight className="w-4 h-4" />
@@ -736,13 +710,13 @@ export const MinimalPairLab: React.FC<MinimalPairLabProps> = ({
       {/* MODE 3: VOICE CONTRAST DUEL */}
       {activeMode === 'voice-duel' && (
         <div className="space-y-4">
-          <div className="text-xs sm:text-sm text-stone-600 dark:text-stone-400">
-            Speak both words in each minimal pair into your microphone to verify that your pronunciation produces two distinct English words:
+          <div className="text-xs sm:text-sm text-[#57534E] dark:text-[#A8A29E]">
+            Say both words. The app checks that they sound different.
           </div>
           {activeGroup.pairs.map((pair) => (
             <div
               key={pair.id}
-              className="rounded-xl border border-[#E6E0D4] dark:border-stone-800 p-4 sm:p-5 bg-[#FAF7F2] dark:bg-stone-900 grid grid-cols-1 md:grid-cols-2 gap-4"
+              className="rounded-xl border border-[#E6E0D4] dark:border-[#2E2924] p-4 sm:p-5 bg-[#FAF8F4] dark:bg-[#141210] grid grid-cols-1 md:grid-cols-2 gap-4"
             >
               {[
                 { side: 'A' as const, item: pair.wordA },
@@ -754,16 +728,16 @@ export const MinimalPairLab: React.FC<MinimalPairLabProps> = ({
                 return (
                   <div
                     key={side}
-                    className="bg-white dark:bg-[#1C1917] rounded-xl p-4 border border-[#E6E0D4] dark:border-stone-800 space-y-3"
+                    className="bg-white dark:bg-[#1C1917] rounded-xl p-4 border border-[#E6E0D4] dark:border-[#2E2924] space-y-3"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div>
-                        <span className="font-mono text-xs font-bold text-[#9E2A2B] dark:text-amber-400">
+                        <span className="font-mono text-xs font-bold text-[#9E2A2B] dark:text-[#F87171]">
                           Target {side} · {item.phonemeSymbol}
                         </span>
-                        <h5 className="font-serif text-xl font-bold text-stone-900 dark:text-stone-100">
+                        <h5 className="font-serif text-xl font-bold text-[#1C1917] dark:text-[#F5F2EB]">
                           {item.word}{' '}
-                          <span className="font-mono text-xs font-normal text-stone-500">
+                          <span className="font-mono text-xs font-normal text-[#57534E] dark:text-[#A8A29E]">
                             {item.ipa}
                           </span>
                         </h5>
@@ -771,7 +745,7 @@ export const MinimalPairLab: React.FC<MinimalPairLabProps> = ({
                       <div className="flex items-center gap-2">
                         <button
                           onClick={() => speechService.speakWord(item.word, preferredSpeechRate)}
-                          className="p-2 rounded-lg bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-300 hover:bg-stone-200 cursor-pointer"
+                          className="p-2 rounded-lg bg-[#F2EEE6] dark:bg-[#1F1C18] text-[#57534E] dark:text-[#F5F2EB] hover:bg-[#F2EEE6] cursor-pointer"
                           title="Hear model"
                         >
                           <Volume2 className="w-4 h-4" />
@@ -782,7 +756,7 @@ export const MinimalPairLab: React.FC<MinimalPairLabProps> = ({
                           className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                             isRec
                               ? 'bg-[#9E2A2B] text-white'
-                              : 'bg-stone-900 dark:bg-amber-600 text-white hover:opacity-90'
+                              : 'bg-[#1C1917] dark:bg-[#F5F2EB] text-white dark:text-[#1C1917] hover:opacity-90'
                           }`}
                         >
                           {isRec ? (
@@ -800,7 +774,7 @@ export const MinimalPairLab: React.FC<MinimalPairLabProps> = ({
                       </div>
                     </div>
 
-                    <p className="text-xs text-stone-600 dark:text-stone-400">
+                    <p className="text-xs text-[#57534E] dark:text-[#A8A29E]">
                       {item.articulationCue}
                     </p>
 
@@ -808,7 +782,7 @@ export const MinimalPairLab: React.FC<MinimalPairLabProps> = ({
                       <div
                         className={`p-3 rounded-lg border text-xs ${
                           res.score >= 80
-                            ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200'
+                            ? 'bg-[#E3EFE8] dark:bg-[#15271E] border-[#A9CDB9] dark:border-[#2B5A45] text-emerald-900 dark:text-emerald-200'
                             : 'bg-amber-50/70 dark:bg-amber-950/30 border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200'
                         }`}
                       >

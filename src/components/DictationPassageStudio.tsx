@@ -270,20 +270,10 @@ export const DictationPassageStudio: React.FC<DictationPassageStudioProps> = ({
   };
 
   return (
-    <div className="bg-white dark:bg-[#1C1917] rounded-2xl border border-[#E6E0D4] dark:border-stone-800 p-5 sm:p-7 shadow-sm space-y-6">
+    <div className="card !p-4 sm:!p-7 space-y-6">
       {/* Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-[#E6E0D4] dark:border-stone-800 pb-5">
-        <div>
-          <p className="text-xs font-semibold text-[#9E2A2B] dark:text-red-400">
-            Multi-Speed Acoustic Dictation & Orthographic Diff Engine
-          </p>
-          <h3 className="font-serif text-xl sm:text-2xl font-bold text-stone-900 dark:text-stone-100 mt-1">
-            Dictation & Listening Comprehension Passage Studio
-          </h3>
-          <p className="text-xs sm:text-sm text-stone-600 dark:text-stone-400 mt-1 max-w-2xl">
-            Listen to complete B1–C1 passages at normal or slow speed, transcribe what you hear, and inspect word-by-word diagnostics for silent letters and unstressed function words.
-          </p>
-        </div>
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-[#E6E0D4] dark:border-[#2E2924] pb-5">
+        <p className="text-sm md:text-[15px] leading-relaxed max-w-[62ch] text-[#57534E] dark:text-[#A8A29E]">Listen to a short passage, type what you hear, then check it word by word.</p>
 
         {/* Passage Selector Tabs */}
         <div className="flex flex-wrap items-center gap-2 self-start">
@@ -291,11 +281,7 @@ export const DictationPassageStudio: React.FC<DictationPassageStudioProps> = ({
             <button
               key={p.id}
               onClick={() => handleSelectPassage(p.id)}
-              className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-                p.id === selectedPassageId
-                  ? 'bg-stone-900 dark:bg-amber-600 text-white border-stone-900 dark:border-amber-500'
-                  : 'bg-[#FAF7F2] dark:bg-stone-900 text-stone-700 dark:text-stone-300 border-[#E6E0D4] dark:border-stone-800 hover:border-stone-400'
-              }`}
+              className={`pill ${p.id === selectedPassageId ? 'on' : ''}`}
             >
               {p.level} · {p.title.split(':')[0]}
             </button>
@@ -304,16 +290,16 @@ export const DictationPassageStudio: React.FC<DictationPassageStudioProps> = ({
       </div>
 
       {/* Audio Deck */}
-      <div className="rounded-2xl border border-[#E6E0D4] dark:border-stone-800 bg-[#FAF7F2] dark:bg-stone-900 p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="rounded-2xl border border-[#E6E0D4] dark:border-[#2E2924] bg-[#FAF8F4] dark:bg-[#141210] p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="space-y-1">
-          <div className="text-xs font-mono text-[#9E2A2B] dark:text-amber-400 font-bold">
+          <div className="text-xs font-mono text-[#9E2A2B] dark:text-[#F87171] font-bold">
             {activePassage.level} Track · {activePassage.domain} · Played {playCount}x
           </div>
-          <h4 className="font-serif text-lg font-bold text-stone-900 dark:text-stone-100">
+          <h4 className="font-serif text-lg font-bold text-[#1C1917] dark:text-[#F5F2EB]">
             {activePassage.title}
           </h4>
           {showNepali && (
-            <p className="text-xs text-stone-500 dark:text-stone-400">
+            <p className="text-xs text-[#57534E] dark:text-[#A8A29E]">
               {activePassage.nepaliTitle}
             </p>
           )}
@@ -322,24 +308,24 @@ export const DictationPassageStudio: React.FC<DictationPassageStudioProps> = ({
         <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={() => handlePlayPassage(preferredSpeechRate)}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#9E2A2B] text-white text-xs font-bold hover:bg-red-800 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#9E2A2B] text-white text-xs font-bold hover:bg-[#872223] transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
             <Volume2 className="w-4 h-4" />
-            Play Passage (1.0x)
+            Play
           </button>
           <button
             onClick={() => handlePlayPassage(0.8)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-stone-900 dark:bg-stone-800 text-white text-xs font-bold hover:opacity-90 transition-opacity cursor-pointer whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-[#1C1917] dark:bg-[#1F1C18] text-white text-xs font-bold hover:opacity-90 transition-opacity cursor-pointer whitespace-nowrap shrink-0"
           >
             <Headphones className="w-4 h-4" />
-            0.80x Clear
+            Clear
           </button>
           <button
             onClick={() => handlePlayPassage(0.65)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white dark:bg-stone-800 border border-[#E6E0D4] dark:border-stone-700 text-stone-800 dark:text-stone-200 text-xs font-bold hover:bg-stone-100 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#1F1C18] border border-[#E6E0D4] dark:border-[#2E2924] text-[#1C1917] dark:text-[#F5F2EB] text-xs font-bold hover:bg-[#F2EEE6] transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
             <Turtle className="w-4 h-4" />
-            0.65x Slow Phonemes
+            Slow
           </button>
         </div>
       </div>
@@ -347,15 +333,15 @@ export const DictationPassageStudio: React.FC<DictationPassageStudioProps> = ({
       {/* Dictation Input & Comprehension Question */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div className="lg:col-span-7 space-y-3">
-          <label className="block text-xs font-bold text-stone-900 dark:text-stone-100">
-            Step 1: Type the Exact English Sentence You Hear (Watch Silent Consonants!)
+          <label className="block text-xs font-bold text-[#1C1917] dark:text-[#F5F2EB]">
+            1. Type what you hear
           </label>
           <textarea
             value={userInput}
             onChange={(e) => setUserInput(e.target.value)}
             rows={4}
             placeholder="Listen to the passage above and type every word here..."
-            className="w-full rounded-xl border border-[#E6E0D4] dark:border-stone-700 bg-[#FAF7F2] dark:bg-stone-900 p-4 text-sm sm:text-base text-stone-900 dark:text-stone-100 leading-relaxed focus:outline-none focus:border-stone-900 dark:focus:border-amber-500"
+            className="w-full rounded-xl border border-[#E6E0D4] dark:border-[#2E2924] bg-[#FAF8F4] dark:bg-[#141210] p-4 text-sm sm:text-base text-[#1C1917] dark:text-[#F5F2EB] leading-relaxed focus:outline-none focus:border-[#1C1917] dark:focus:border-amber-500"
           />
           <div className="flex items-center justify-between gap-3">
             <button
@@ -364,31 +350,31 @@ export const DictationPassageStudio: React.FC<DictationPassageStudioProps> = ({
                 setIsSubmitted(false);
                 setSelectedCompOption(null);
               }}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900 dark:hover:text-stone-200 cursor-pointer"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#57534E] dark:text-[#A8A29E] hover:text-[#1C1917] dark:hover:text-stone-200 cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              Reset Attempt
+              Start again
             </button>
             <button
               onClick={handleGradeDictation}
               disabled={!userInput.trim()}
               className="px-5 py-2.5 rounded-xl bg-[#2D6A4F] text-white text-xs font-bold hover:bg-emerald-800 transition-colors cursor-pointer disabled:opacity-40 whitespace-nowrap shrink-0"
             >
-              Check Dictation & Silent Letters
+              Check
             </button>
           </div>
         </div>
 
-        {/* Step 2: Listening Comprehension Check */}
-        <div className="lg:col-span-5 rounded-xl border border-[#E6E0D4] dark:border-stone-800 bg-[#FAF7F2] dark:bg-stone-900 p-4 space-y-3">
-          <div className="text-xs font-bold text-stone-900 dark:text-stone-100">
-            Step 2: Listening Comprehension Check
+        {/* 2. Did you understand it? */}
+        <div className="lg:col-span-5 rounded-xl border border-[#E6E0D4] dark:border-[#2E2924] bg-[#FAF8F4] dark:bg-[#141210] p-4 space-y-3">
+          <div className="text-xs font-bold text-[#1C1917] dark:text-[#F5F2EB]">
+            2. Did you understand it?
           </div>
-          <p className="text-xs sm:text-sm font-medium text-stone-800 dark:text-stone-200">
+          <p className="text-xs sm:text-sm font-medium text-[#1C1917] dark:text-[#F5F2EB]">
             {activePassage.comprehensionQuestion.prompt}
           </p>
           {showNepali && (
-            <p className="text-xs text-stone-500 dark:text-stone-400">
+            <p className="text-xs text-[#57534E] dark:text-[#A8A29E]">
               {activePassage.comprehensionQuestion.nepaliPrompt}
             </p>
           )}
@@ -397,11 +383,11 @@ export const DictationPassageStudio: React.FC<DictationPassageStudioProps> = ({
               const isSelected = selectedCompOption === opt;
               const isCorrect = opt === activePassage.comprehensionQuestion.correctAnswer;
               let btnClass =
-                'border-[#E6E0D4] dark:border-stone-800 bg-white dark:bg-[#1C1917] text-stone-800 dark:text-stone-200';
+                'border-[#E6E0D4] dark:border-[#2E2924] bg-white dark:bg-[#1C1917] text-[#1C1917] dark:text-[#F5F2EB]';
               if (selectedCompOption !== null) {
                 if (isCorrect) {
                   btnClass =
-                    'border-[#2D6A4F] bg-emerald-50/80 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-200 font-bold';
+                    'border-[#2D6A4F] bg-[#E3EFE8] dark:bg-[#15271E] text-emerald-900 dark:text-emerald-200 font-bold';
                 } else if (isSelected) {
                   btnClass =
                     'border-[#9E2A2B] bg-red-50/80 dark:bg-red-950/40 text-red-900 dark:text-red-200';
@@ -423,14 +409,14 @@ export const DictationPassageStudio: React.FC<DictationPassageStudioProps> = ({
 
       {/* Diagnostic Diff Report */}
       {isSubmitted && (
-        <div className="rounded-2xl border border-[#E6E0D4] dark:border-stone-800 bg-[#FAF7F2] dark:bg-stone-900 p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E6E0D4] dark:border-stone-800 pb-3">
+        <div className="rounded-2xl border border-[#E6E0D4] dark:border-[#2E2924] bg-[#FAF8F4] dark:bg-[#141210] p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E6E0D4] dark:border-[#2E2924] pb-3">
             <div>
-              <h5 className="font-serif text-base font-bold text-stone-900 dark:text-stone-100">
+              <h5 className="font-serif text-base font-bold text-[#1C1917] dark:text-[#F5F2EB]">
                 Word-by-Word Orthographic & Silent-Letter Diagnostic
               </h5>
               {showNepali && (
-                <p className="text-xs text-stone-600 dark:text-stone-400 mt-0.5">
+                <p className="text-xs text-[#57534E] dark:text-[#A8A29E] mt-0.5">
                   र्थ: {activePassage.nepaliTranslation}
                 </p>
               )}
@@ -453,7 +439,7 @@ export const DictationPassageStudio: React.FC<DictationPassageStudioProps> = ({
             {diffResults.tokens.map((tok, idx) => {
               const colorClass =
                 tok.status === 'exact'
-                  ? 'border-emerald-300 dark:border-emerald-800 bg-emerald-50/80 dark:bg-emerald-950/30 text-emerald-900 dark:text-emerald-200'
+                  ? 'border-[#A9CDB9] dark:border-[#2B5A45] bg-[#E3EFE8] dark:bg-[#15271E] text-emerald-900 dark:text-emerald-200'
                   : tok.status === 'silent-letter-error'
                   ? 'border-red-300 dark:border-red-800 bg-red-50/80 dark:bg-red-950/30 text-[#9E2A2B] dark:text-red-300'
                   : 'border-amber-300 dark:border-amber-800 bg-amber-50/80 dark:bg-amber-950/30 text-amber-900 dark:text-amber-200';

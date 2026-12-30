@@ -810,7 +810,7 @@ export const AudioShadowingTrainer: React.FC<AudioShadowingTrainerProps> = ({
 
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       setMicError(
-        'Microphone access is not available in this browser environment. Use "Simulate Voice Waveform" below to test the Web Audio API comparison studio!'
+        'Microphone access is not available in this browser environment. Use "Try a sample recording" below to see how comparing works!'
       );
       return;
     }
@@ -934,8 +934,8 @@ export const AudioShadowingTrainer: React.FC<AudioShadowingTrainerProps> = ({
       setIsRecording(false);
       setMicError(
         err instanceof Error
-          ? `Microphone access error (${err.message}). Click "Simulate Voice Waveform" to test Web Audio comparison!`
-          : 'Could not access microphone. Click "Simulate Voice Waveform" to test Web Audio comparison!'
+          ? `Microphone access error (${err.message}). Click "Try a sample recording" to see how comparing works!`
+          : 'Could not access microphone. Click "Try a sample recording" to see how comparing works!'
       );
     }
   };
@@ -1230,24 +1230,13 @@ export const AudioShadowingTrainer: React.FC<AudioShadowingTrainerProps> = ({
     : userWaveformBins;
 
   return (
-    <section className="bg-white dark:bg-[#1F1C18] border border-[#E7E0D6] dark:border-[#2E2924] rounded-2xl p-6 space-y-6">
+    <section className="bg-white dark:bg-[#1F1C18] border border-[#E6E0D4] dark:border-[#2E2924] rounded-2xl p-6 space-y-6">
       {/* Studio Header & Mode Switcher */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-[#E7E0D6] dark:border-[#2E2924]">
-        <div>
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-[#9E2A2B] dark:text-[#F87171]">
-            <Activity className="w-4 h-4" />
-            <span>Tool 8 · Web Audio API Acoustic Waveform & Rhythm Shadowing Trainer</span>
-          </div>
-          <h2 className="text-xl sm:text-2xl font-semibold text-[#1C1917] dark:text-[#F5F2EB] mt-0.5">
-            Audio Shadowing Trainer — Record & Compare Your Waveform Against the Native Model
-          </h2>
-          <p className="text-xs sm:text-sm text-[#57534E] dark:text-[#A8A29E] mt-1">
-            Listen to the native model sentence, record yourself reading it aloud, and inspect your real-time <strong>Web Audio API amplitude envelope</strong>, <strong>syllable stress peaks</strong>, and <strong>pacing correlation</strong> side by side.
-          </p>
-        </div>
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-[#E6E0D4] dark:border-[#2E2924]">
+        <p className="text-sm md:text-[15px] leading-relaxed max-w-[62ch] text-[#57534E] dark:text-[#A8A29E]">Listen to the sentence, record yourself saying it, then compare the two sound waves.</p>
 
         {/* Mode Toggle: Web Audio Waveform Comparison vs. Hands-Free Auto Loop */}
-        <div className="flex items-center gap-1.5 p-1.5 rounded-xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] self-start lg:self-auto shrink-0">
+        <div className="seg self-start lg:self-auto shrink-0">
           <button
             type="button"
             onClick={() => {
@@ -1255,14 +1244,10 @@ export const AudioShadowingTrainer: React.FC<AudioShadowingTrainerProps> = ({
               setShadowPhase('idle');
               setStudioMode('waveform-trainer');
             }}
-            className={`min-h-[38px] px-3.5 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-all ${
-              studioMode === 'waveform-trainer'
-                ? 'bg-[#9E2A2B] text-white shadow-xs'
-                : 'text-[#57534E] dark:text-[#A8A29E] hover:text-[#1C1917] dark:hover:text-[#F5F2EB]'
-            }`}
+            className={`inline-flex items-center gap-1.5 ${studioMode === 'waveform-trainer' ? 'on' : ''}`}
           >
             <Activity className="w-3.5 h-3.5" />
-            <span>Waveform Comparison Studio</span>
+            <span>Record and compare</span>
           </button>
           <button
             type="button"
@@ -1270,23 +1255,19 @@ export const AudioShadowingTrainer: React.FC<AudioShadowingTrainerProps> = ({
               stopAllAudioAndRecording();
               setStudioMode('auto-loop');
             }}
-            className={`min-h-[38px] px-3.5 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-all ${
-              studioMode === 'auto-loop'
-                ? 'bg-[#9E2A2B] text-white shadow-xs'
-                : 'text-[#57534E] dark:text-[#A8A29E] hover:text-[#1C1917] dark:hover:text-[#F5F2EB]'
-            }`}
+            className={`inline-flex items-center gap-1.5 ${studioMode === 'auto-loop' ? 'on' : ''}`}
           >
             <Headphones className="w-3.5 h-3.5" />
-            <span>Hands-Free 0.75x→1.0x Loop</span>
+            <span>Hands-free</span>
           </button>
         </div>
       </div>
 
       {/* Sentence Source Selector Bar */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 p-4 rounded-2xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924]">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 p-4 rounded-2xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#2E2924]">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs font-semibold text-[#57534E] dark:text-[#A8A29E]">
-            Sentence Deck:
+            Sentences
           </span>
           <button
             type="button"
@@ -1294,13 +1275,9 @@ export const AudioShadowingTrainer: React.FC<AudioShadowingTrainerProps> = ({
               resetSentenceSession();
               setSourceType('curated');
             }}
-            className={`min-h-[36px] px-3 py-1.5 rounded-xl border text-xs font-semibold transition-all ${
-              sourceType === 'curated'
-                ? 'bg-[#1C1917] dark:bg-[#F5F2EB] text-white dark:text-[#1C1917] border-[#1C1917]'
-                : 'bg-white dark:bg-[#1F1C18] border-[#E7E0D6] dark:border-[#2E2924]'
-            }`}
+            className={`pill ${sourceType === 'curated' ? 'on' : ''}`}
           >
-            Curated Silent-Letter & Stress Sentences (5)
+            Practice sentences (5)
           </button>
           <button
             type="button"
@@ -1308,11 +1285,7 @@ export const AudioShadowingTrainer: React.FC<AudioShadowingTrainerProps> = ({
               resetSentenceSession();
               setSourceType('lecture');
             }}
-            className={`min-h-[36px] px-3 py-1.5 rounded-xl border text-xs font-semibold transition-all ${
-              sourceType === 'lecture'
-                ? 'bg-[#1C1917] dark:bg-[#F5F2EB] text-white dark:text-[#1C1917] border-[#1C1917]'
-                : 'bg-white dark:bg-[#1F1C18] border-[#E7E0D6] dark:border-[#2E2924]'
-            }`}
+            className={`pill ${sourceType === 'lecture' ? 'on' : ''}`}
           >
             All lesson dialogues
           </button>
@@ -1332,7 +1305,7 @@ export const AudioShadowingTrainer: React.FC<AudioShadowingTrainerProps> = ({
                 className={`min-h-[34px] px-3 py-1 rounded-lg border text-xs font-semibold transition-all ${
                   curatedIdx === idx
                     ? 'bg-[#9E2A2B] text-white border-[#9E2A2B]'
-                    : 'bg-white dark:bg-[#1F1C18] border-[#E7E0D6] dark:border-[#2E2924]'
+                    : 'bg-white dark:bg-[#1F1C18] border-[#E6E0D4] dark:border-[#2E2924]'
                 }`}
               >
                 #{idx + 1} ({item.level})
@@ -1348,7 +1321,7 @@ export const AudioShadowingTrainer: React.FC<AudioShadowingTrainerProps> = ({
                 setSelectedLectureIdx(Number(e.target.value));
                 setSelectedLineIdx(0);
               }}
-              className="min-h-[36px] px-3 py-1.5 rounded-xl bg-white dark:bg-[#1F1C18] border border-[#E7E0D6] dark:border-[#2E2924] text-xs font-semibold"
+              className="min-h-[36px] px-3 py-1.5 rounded-xl bg-white dark:bg-[#1F1C18] border border-[#E6E0D4] dark:border-[#2E2924] text-xs font-semibold"
             >
               {lectures.map((lec, idx) => (
                 <option key={lec.id} value={idx}>
@@ -1364,7 +1337,7 @@ export const AudioShadowingTrainer: React.FC<AudioShadowingTrainerProps> = ({
                 resetSentenceSession();
                 setSelectedLineIdx(Number(e.target.value));
               }}
-              className="min-h-[36px] px-3 py-1.5 rounded-xl bg-white dark:bg-[#1F1C18] border border-[#E7E0D6] dark:border-[#2E2924] text-xs font-semibold"
+              className="min-h-[36px] px-3 py-1.5 rounded-xl bg-white dark:bg-[#1F1C18] border border-[#E6E0D4] dark:border-[#2E2924] text-xs font-semibold"
             >
               {(lectures[selectedLectureIdx]?.moduleE_dialogue?.lines || []).map((line, idx) => (
                 <option key={idx} value={idx}>
@@ -1377,7 +1350,7 @@ export const AudioShadowingTrainer: React.FC<AudioShadowingTrainerProps> = ({
       </div>
 
       {/* Target Sentence & Syllable Stress Card */}
-      <div className="p-5 sm:p-6 rounded-2xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] space-y-4">
+      <div className="p-5 sm:p-6 rounded-2xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#2E2924] space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="flex items-center gap-2">
             <span className="px-2.5 py-0.5 rounded-md bg-[#9E2A2B]/10 text-[#9E2A2B] dark:text-[#F87171] font-bold">
@@ -1388,14 +1361,14 @@ export const AudioShadowingTrainer: React.FC<AudioShadowingTrainerProps> = ({
             </span>
           </div>
           <span className="font-ipa text-[#57534E] dark:text-[#A8A29E]">
-            Target Duration: ~{activeSentence.targetDurationSec}s
+            About {activeSentence.targetDurationSec} seconds
           </span>
         </div>
 
         {/* Interactive Word Stress & Silent-Letter Token Strip */}
         <div className="space-y-2">
           <div className="text-[11px] font-semibold uppercase tracking-wider text-[#57534E] dark:text-[#A8A29E]">
-            Target Sentence (● Bold = Stressed Content Word · Red Underline = Silent Letter):
+            Say this. Bold words are strong, red letters are silent.
           </div>
           <div className="flex flex-wrap items-end gap-2 pt-1">
             {activeSentence.words.map((w, idx) => {
@@ -1419,14 +1392,14 @@ export const AudioShadowingTrainer: React.FC<AudioShadowingTrainerProps> = ({
                   title={w.silentNote || 'Click to hear isolated word'}
                   className={`px-3 py-2 rounded-xl border text-left transition-all ${
                     isHighlighted
-                      ? 'bg-[#D97706]/20 border-[#D97706] scale-105 shadow-xs'
+                      ? 'bg-[#B07D2E]/20 border-[#B07D2E] scale-105 shadow-xs'
                       : w.isStressed
-                      ? 'bg-white dark:bg-[#1F1C18] border-[#E7E0D6] dark:border-[#2E2924]'
-                      : 'bg-stone-100/80 dark:bg-stone-900/50 border-transparent opacity-80'
+                      ? 'bg-white dark:bg-[#1F1C18] border-[#E6E0D4] dark:border-[#2E2924]'
+                      : 'bg-[#F2EEE6] dark:bg-[#141210] border-transparent opacity-80'
                   }`}
                 >
                   <div className="flex items-center gap-1 text-[10px] font-ipa text-[#57534E] dark:text-[#A8A29E]">
-                    <span className={w.isStressed ? 'text-[#D97706] font-bold' : ''}>
+                    <span className={w.isStressed ? 'text-[#B07D2E] font-bold' : ''}>
                       {w.isStressed ? '● STRESS' : '• weak'}
                     </span>
                     {w.hasSilentLetter && (
@@ -1453,23 +1426,23 @@ export const AudioShadowingTrainer: React.FC<AudioShadowingTrainerProps> = ({
         </div>
 
         {/* IPA, Connected Speech & Nepali Meaning */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-[#E7E0D6] dark:border-[#2E2924] text-xs">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-[#E6E0D4] dark:border-[#2E2924] text-xs">
           <div className="space-y-1">
             <div className="font-ipa text-[#9E2A2B] dark:text-[#F87171] font-medium">
-              IPA: {activeSentence.ipa}
+              {activeSentence.ipa}
             </div>
             <div className="text-[#57534E] dark:text-[#A8A29E]">
-              <strong>Connected Rhythm Guide:</strong> {activeSentence.connectedSpeechGuide}
+              <strong>Rhythm:</strong> {activeSentence.connectedSpeechGuide}
             </div>
           </div>
           <div className="space-y-1">
             {languageMode !== 'english-only' && (
-              <div className="font-nepali text-sm font-semibold text-[#2D6A4F] dark:text-emerald-400">
+              <div className="font-nepali text-sm font-semibold text-[#2D6A4F] dark:text-[#8FCDAE]">
                 {activeSentence.nepali}
               </div>
             )}
             <div className="text-[#57534E] dark:text-[#A8A29E]">
-              <strong>Orthography Focus:</strong> {activeSentence.silentFocus}
+              <strong>Silent letters:</strong> {activeSentence.silentFocus}
             </div>
           </div>
         </div>
@@ -1480,13 +1453,13 @@ export const AudioShadowingTrainer: React.FC<AudioShadowingTrainerProps> = ({
           {/* Control Deck: Native Model Playback + Web Audio Microphone Recorder */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
             {/* Step 1: Listen to Native Reference */}
-            <div className="lg:col-span-5 p-4 rounded-2xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] flex flex-col justify-between gap-3">
+            <div className="lg:col-span-5 p-4 rounded-2xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#2E2924] flex flex-col justify-between gap-3">
               <div>
-                <div className="text-xs font-bold uppercase tracking-wider text-[#D97706]">
-                  Step 1 · Listen to Native Model Waveform
+                <div className="text-xs font-bold uppercase tracking-wider text-[#B07D2E]">
+                  1. Listen
                 </div>
                 <p className="text-xs text-[#57534E] dark:text-[#A8A29E] mt-0.5">
-                  Observe how the amber waveform rises on stressed content words and dips on weak grammar words.
+                  The wave goes up on strong words and down on weak ones.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -1495,7 +1468,7 @@ export const AudioShadowingTrainer: React.FC<AudioShadowingTrainerProps> = ({
                   onClick={() => handlePlayNativeModel(1.0)}
                   className={`min-h-[42px] px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-all ${
                     isPlayingNative && nativePlaySpeed === 1.0
-                      ? 'bg-[#D97706] text-white'
+                      ? 'bg-[#B07D2E] text-white'
                       : 'bg-[#1C1917] dark:bg-[#F5F2EB] text-white dark:text-[#1C1917]'
                   }`}
                 >
@@ -1503,7 +1476,7 @@ export const AudioShadowingTrainer: React.FC<AudioShadowingTrainerProps> = ({
                   <span>
                     {isPlayingNative && nativePlaySpeed === 1.0
                       ? 'Playing Native (1.0x)...'
-                      : 'Play Native Model (1.0x)'}
+                      : 'Play'}
                   </span>
                 </button>
 
@@ -1512,22 +1485,22 @@ export const AudioShadowingTrainer: React.FC<AudioShadowingTrainerProps> = ({
                   onClick={() => handlePlayNativeModel(0.75)}
                   className={`min-h-[42px] px-3.5 py-2 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition-all ${
                     isPlayingNative && nativePlaySpeed === 0.75
-                      ? 'bg-[#D97706] text-white border-[#D97706]'
-                      : 'bg-white dark:bg-[#1F1C18] border-[#E7E0D6] dark:border-[#2E2924]'
+                      ? 'bg-[#B07D2E] text-white border-[#B07D2E]'
+                      : 'bg-white dark:bg-[#1F1C18] border-[#E6E0D4] dark:border-[#2E2924]'
                   }`}
                 >
-                  <Turtle className="w-4 h-4 text-[#D97706]" />
-                  <span>0.75x Careful</span>
+                  <Turtle className="w-4 h-4 text-[#B07D2E]" />
+                  <span>Slow</span>
                 </button>
               </div>
             </div>
 
             {/* Step 2: Record Your Voice via Web Audio API */}
-            <div className="lg:col-span-7 p-4 rounded-2xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] flex flex-col justify-between gap-3">
+            <div className="lg:col-span-7 p-4 rounded-2xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#2E2924] flex flex-col justify-between gap-3">
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <div className="text-xs font-bold uppercase tracking-wider text-[#9E2A2B] dark:text-[#F87171]">
-                    Step 2 · Record & Compare Your Voice (Web Audio API)
+                    2. Record your voice
                   </div>
                   <p className="text-xs text-[#57534E] dark:text-[#A8A29E] mt-0.5">
                     Click <strong>Record My Voice</strong>, read the sentence aloud, then click <strong>Stop & Analyze</strong>.
@@ -1551,7 +1524,7 @@ export const AudioShadowingTrainer: React.FC<AudioShadowingTrainerProps> = ({
                   >
                     <Mic className="w-4 h-4" />
                     <span>
-                      {userWaveformBins ? 'Re-Record My Voice' : 'Record My Voice (Web Audio)'}
+                      {userWaveformBins ? 'Re-Record My Voice' : 'Record my voice'}
                     </span>
                   </button>
                 ) : (
@@ -1570,22 +1543,18 @@ export const AudioShadowingTrainer: React.FC<AudioShadowingTrainerProps> = ({
                     <button
                       type="button"
                       onClick={handlePlayUserRecording}
-                      className={`min-h-[42px] px-3.5 py-2 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 ${
-                        isPlayingUserAudio
-                          ? 'bg-[#2D6A4F] text-white border-[#2D6A4F]'
-                          : 'bg-white dark:bg-[#1F1C18] border-[#E7E0D6] dark:border-[#2E2924]'
-                      }`}
+                      className={`pill ${isPlayingUserAudio ? 'on' : ''}`}
                     >
-                      <Play className="w-3.5 h-3.5 fill-current text-[#2D6A4F]" />
+                      <Play className="w-3.5 h-3.5 fill-current text-[#2D6A4F] dark:text-[#8FCDAE]" />
                       <span>{isPlayingUserAudio ? 'Playing Yours...' : 'Play My Recording'}</span>
                     </button>
 
                     <button
                       type="button"
                       onClick={handlePlayBackToBackComparison}
-                      className="min-h-[42px] px-3.5 py-2 rounded-xl bg-white dark:bg-[#1F1C18] border border-[#E7E0D6] dark:border-[#2E2924] text-xs font-semibold inline-flex items-center gap-1.5 hover:border-[#9E2A2B]"
+                      className="min-h-[42px] px-3.5 py-2 rounded-xl bg-white dark:bg-[#1F1C18] border border-[#E6E0D4] dark:border-[#2E2924] text-xs font-semibold inline-flex items-center gap-1.5 hover:border-[#9E2A2B]"
                     >
-                      <Sliders className="w-3.5 h-3.5 text-[#9E2A2B]" />
+                      <Sliders className="w-3.5 h-3.5 text-[#9E2A2B] dark:text-[#F87171]" />
                       <span>Compare (Native → You)</span>
                     </button>
                   </>
@@ -1596,10 +1565,10 @@ export const AudioShadowingTrainer: React.FC<AudioShadowingTrainerProps> = ({
                     type="button"
                     onClick={handleSimulateWebAudioRecording}
                     title="Synthesize a test voice recording using Web Audio API OfflineAudioContext"
-                    className="min-h-[42px] px-3 py-2 rounded-xl bg-white dark:bg-[#1F1C18] border border-dashed border-[#E7E0D6] dark:border-[#2E2924] text-xs font-semibold text-[#57534E] dark:text-[#A8A29E] hover:text-[#1C1917] dark:hover:text-[#F5F2EB] inline-flex items-center gap-1.5"
+                    className="min-h-[42px] px-3 py-2 rounded-xl bg-white dark:bg-[#1F1C18] border border-dashed border-[#E6E0D4] dark:border-[#2E2924] text-xs font-semibold text-[#57534E] dark:text-[#A8A29E] hover:text-[#1C1917] dark:hover:text-[#F5F2EB] inline-flex items-center gap-1.5"
                   >
-                    <Wand2 className="w-3.5 h-3.5 text-[#D97706]" />
-                    <span>Simulate Voice Waveform</span>
+                    <Wand2 className="w-3.5 h-3.5 text-[#B07D2E]" />
+                    <span>Try a sample recording</span>
                   </button>
                 )}
               </div>
@@ -1609,13 +1578,13 @@ export const AudioShadowingTrainer: React.FC<AudioShadowingTrainerProps> = ({
           {micError && (
             <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-200 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0 text-[#D97706]" />
+                <AlertCircle className="w-4 h-4 shrink-0 text-[#B07D2E]" />
                 <span>{micError}</span>
               </div>
               <button
                 type="button"
                 onClick={handleSimulateWebAudioRecording}
-                className="px-3 py-1.5 rounded-lg bg-[#D97706] text-white font-semibold shrink-0"
+                className="px-3 py-1.5 rounded-lg bg-[#B07D2E] text-white font-semibold shrink-0"
               >
                 Run Demo Waveform Now
               </button>
@@ -1627,17 +1596,17 @@ export const AudioShadowingTrainer: React.FC<AudioShadowingTrainerProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-4 text-xs">
                 <span className="font-semibold text-[#F5F2EB] flex items-center gap-1.5">
-                  <Activity className="w-4 h-4 text-[#D97706]" />
-                  <span>Web Audio API Dual-Waveform Oscilloscope</span>
+                  <Activity className="w-4 h-4 text-[#B07D2E]" />
+                  <span>Sound waves</span>
                 </span>
                 <div className="flex items-center gap-3 text-[11px] text-[#A8A29E]">
                   <span className="inline-flex items-center gap-1.5">
-                    <span className="w-3 h-3 rounded-xs bg-[#D97706] inline-block" />
-                    Native Model Envelope
+                    <span className="w-3 h-3 rounded-xs bg-[#B07D2E] inline-block" />
+                    Model voice
                   </span>
                   <span className="inline-flex items-center gap-1.5">
                     <span className="w-3 h-3 rounded-xs bg-[#10B981] inline-block" />
-                    Your Recorded Voice Envelope
+                    Your voice
                   </span>
                 </div>
               </div>
@@ -1661,7 +1630,7 @@ export const AudioShadowingTrainer: React.FC<AudioShadowingTrainerProps> = ({
                     onClick={() => setVisualDisplayMode('overlay')}
                     className={`px-2.5 py-1 rounded-md font-semibold inline-flex items-center gap-1 ${
                       visualDisplayMode === 'overlay'
-                        ? 'bg-[#D97706] text-white'
+                        ? 'bg-[#B07D2E] text-white'
                         : 'text-[#A8A29E] hover:text-white'
                     }`}
                   >
@@ -1673,7 +1642,7 @@ export const AudioShadowingTrainer: React.FC<AudioShadowingTrainerProps> = ({
                     onClick={() => setVisualDisplayMode('split')}
                     className={`px-2.5 py-1 rounded-md font-semibold inline-flex items-center gap-1 ${
                       visualDisplayMode === 'split'
-                        ? 'bg-[#D97706] text-white'
+                        ? 'bg-[#B07D2E] text-white'
                         : 'text-[#A8A29E] hover:text-white'
                     }`}
                   >
@@ -1718,8 +1687,8 @@ export const AudioShadowingTrainer: React.FC<AudioShadowingTrainerProps> = ({
                             isNativeCursor
                               ? 'bg-[#FBBF24] ring-2 ring-[#FBBF24]'
                               : activeDisplayedUserBins
-                              ? 'bg-[#D97706]/45'
-                              : 'bg-[#D97706]/85'
+                              ? 'bg-[#B07D2E]/45'
+                              : 'bg-[#B07D2E]/85'
                           }`}
                         />
 
@@ -1808,7 +1777,7 @@ export const AudioShadowingTrainer: React.FC<AudioShadowingTrainerProps> = ({
                         key={idx}
                         style={{ height: `${Math.round(nativeVal * 92)}%` }}
                         className={`flex-1 rounded-full transition-all ${
-                          nativeCursorBin === idx ? 'bg-white' : 'bg-[#D97706]'
+                          nativeCursorBin === idx ? 'bg-white' : 'bg-[#B07D2E]'
                         }`}
                       />
                     ))}
@@ -1852,7 +1821,7 @@ export const AudioShadowingTrainer: React.FC<AudioShadowingTrainerProps> = ({
                       })
                     ) : (
                       <div className="w-full text-center text-xs text-[#A8A29E]">
-                        No voice waveform recorded yet — click &ldquo;Record My Voice&rdquo; or &ldquo;Simulate Voice Waveform&rdquo; above.
+                        No voice waveform recorded yet — click &ldquo;Record My Voice&rdquo; or &ldquo;Try a sample recording&rdquo; above.
                       </div>
                     )}
                   </div>
@@ -1886,15 +1855,15 @@ export const AudioShadowingTrainer: React.FC<AudioShadowingTrainerProps> = ({
 
           {/* Acoustic Comparison Scorecard & Word-by-Word Stress Diagnostics */}
           {comparisonMetrics && (
-            <div className="p-5 sm:p-6 rounded-2xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] space-y-5">
-              <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-[#E7E0D6] dark:border-[#2E2924]">
+            <div className="p-5 sm:p-6 rounded-2xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#2E2924] space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-[#E6E0D4] dark:border-[#2E2924]">
                 <div className="flex items-center gap-3">
                   <div
                     className={`w-14 h-14 rounded-2xl flex items-center justify-center font-ipa text-xl font-bold ${
                       comparisonMetrics.overallScore >= 80
                         ? 'bg-[#2D6A4F] text-white'
                         : comparisonMetrics.overallScore >= 65
-                        ? 'bg-[#D97706] text-white'
+                        ? 'bg-[#B07D2E] text-white'
                         : 'bg-[#9E2A2B] text-white'
                     }`}
                   >
@@ -1922,7 +1891,7 @@ export const AudioShadowingTrainer: React.FC<AudioShadowingTrainerProps> = ({
                 <button
                   type="button"
                   onClick={resetSentenceSession}
-                  className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-white dark:bg-[#1F1C18] border border-[#E7E0D6] dark:border-[#2E2924] text-xs font-semibold inline-flex items-center gap-1.5"
+                  className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-white dark:bg-[#1F1C18] border border-[#E6E0D4] dark:border-[#2E2924] text-xs font-semibold inline-flex items-center gap-1.5"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   <span>Reset Waveform</span>
@@ -1931,7 +1900,7 @@ export const AudioShadowingTrainer: React.FC<AudioShadowingTrainerProps> = ({
 
               {/* 3 Acoustic Sub-Metrics */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="p-4 rounded-xl bg-white dark:bg-[#1F1C18] border border-[#E7E0D6] dark:border-[#2E2924] space-y-1">
+                <div className="p-4 rounded-xl bg-white dark:bg-[#1F1C18] border border-[#E6E0D4] dark:border-[#2E2924] space-y-1">
                   <div className="text-xs text-[#57534E] dark:text-[#A8A29E]">
                     1. Waveform Envelope Correlation
                   </div>
@@ -1943,11 +1912,11 @@ export const AudioShadowingTrainer: React.FC<AudioShadowingTrainerProps> = ({
                   </div>
                 </div>
 
-                <div className="p-4 rounded-xl bg-white dark:bg-[#1F1C18] border border-[#E7E0D6] dark:border-[#2E2924] space-y-1">
+                <div className="p-4 rounded-xl bg-white dark:bg-[#1F1C18] border border-[#E6E0D4] dark:border-[#2E2924] space-y-1">
                   <div className="text-xs text-[#57534E] dark:text-[#A8A29E]">
                     2. Syllable Stress Peak Alignment
                   </div>
-                  <div className="text-2xl font-bold font-ipa text-[#2D6A4F] dark:text-emerald-400">
+                  <div className="text-2xl font-bold font-ipa text-[#2D6A4F] dark:text-[#8FCDAE]">
                     {comparisonMetrics.stressAlignmentScore}%
                   </div>
                   <div className="text-[11px] text-[#57534E] dark:text-[#A8A29E]">
@@ -1955,11 +1924,11 @@ export const AudioShadowingTrainer: React.FC<AudioShadowingTrainerProps> = ({
                   </div>
                 </div>
 
-                <div className="p-4 rounded-xl bg-white dark:bg-[#1F1C18] border border-[#E7E0D6] dark:border-[#2E2924] space-y-1">
+                <div className="p-4 rounded-xl bg-white dark:bg-[#1F1C18] border border-[#E6E0D4] dark:border-[#2E2924] space-y-1">
                   <div className="text-xs text-[#57534E] dark:text-[#A8A29E]">
                     3. Pacing & Duration Match
                   </div>
-                  <div className="text-2xl font-bold font-ipa text-[#D97706]">
+                  <div className="text-2xl font-bold font-ipa text-[#B07D2E]">
                     {comparisonMetrics.pacingScore}%
                   </div>
                   <div className="text-[11px] text-[#57534E] dark:text-[#A8A29E]">
@@ -1980,7 +1949,7 @@ export const AudioShadowingTrainer: React.FC<AudioShadowingTrainerProps> = ({
                       key={idx}
                       className={`p-3 rounded-xl border text-xs space-y-1.5 ${
                         we.status === 'strong'
-                          ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800'
+                          ? 'bg-[#E3EFE8] dark:bg-[#15271E] border-[#A9CDB9] dark:border-[#2B5A45]'
                           : we.status === 'moderate'
                           ? 'bg-amber-50/70 dark:bg-amber-950/30 border-amber-300 dark:border-amber-800'
                           : 'bg-red-50/70 dark:bg-red-950/30 border-red-300 dark:border-red-800'
@@ -1991,22 +1960,22 @@ export const AudioShadowingTrainer: React.FC<AudioShadowingTrainerProps> = ({
                           {we.word}
                         </span>
                         {we.status === 'strong' ? (
-                          <CheckCircle2 className="w-3.5 h-3.5 text-[#2D6A4F] shrink-0" />
+                          <CheckCircle2 className="w-3.5 h-3.5 text-[#2D6A4F] dark:text-[#8FCDAE] shrink-0" />
                         ) : (
-                          <Sparkles className="w-3.5 h-3.5 text-[#D97706] shrink-0" />
+                          <Sparkles className="w-3.5 h-3.5 text-[#B07D2E] shrink-0" />
                         )}
                       </div>
                       <div className="text-[10px] font-ipa text-[#57534E] dark:text-[#A8A29E]">
                         {we.isStressed ? 'Target: ● Stressed' : 'Target: • Unstressed'}
                       </div>
-                      <div className="w-full h-1.5 rounded-full bg-stone-200 dark:bg-stone-800 overflow-hidden">
+                      <div className="w-full h-1.5 rounded-full bg-[#F2EEE6] dark:bg-[#1F1C18] overflow-hidden">
                         <div
                           style={{ width: `${Math.round(we.userEnergy * 100)}%` }}
                           className={`h-full rounded-full ${
                             we.status === 'strong'
                               ? 'bg-[#2D6A4F]'
                               : we.status === 'moderate'
-                              ? 'bg-[#D97706]'
+                              ? 'bg-[#B07D2E]'
                               : 'bg-[#9E2A2B]'
                           }`}
                         />
@@ -2017,12 +1986,12 @@ export const AudioShadowingTrainer: React.FC<AudioShadowingTrainerProps> = ({
               </div>
 
               {/* Coaching Tip */}
-              <div className="p-4 rounded-xl bg-white dark:bg-[#1F1C18] border border-[#E7E0D6] dark:border-[#2E2924] space-y-1 text-xs">
+              <div className="p-4 rounded-xl bg-white dark:bg-[#1F1C18] border border-[#E6E0D4] dark:border-[#2E2924] space-y-1 text-xs">
                 <div className="font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
-                  Acoustic Coaching Feedback: {comparisonMetrics.feedbackSummary}
+                  Acoustic Why: {comparisonMetrics.feedbackSummary}
                 </div>
                 {languageMode !== 'english-only' && (
-                  <div className="font-nepali text-[#2D6A4F] dark:text-emerald-400">
+                  <div className="font-nepali text-[#2D6A4F] dark:text-[#8FCDAE]">
                     {comparisonMetrics.nepaliFeedback}
                   </div>
                 )}
@@ -2032,14 +2001,14 @@ export const AudioShadowingTrainer: React.FC<AudioShadowingTrainerProps> = ({
         </>
       ) : (
         /* HANDS-FREE 0.75x -> SPEAK -> 1.0x AUTO LOOP MODE */
-        <div className="p-6 rounded-2xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#E7E0D6] dark:border-[#2E2924] space-y-4">
+        <div className="p-6 rounded-2xl bg-[#FAF8F4] dark:bg-[#141210] border border-[#E6E0D4] dark:border-[#2E2924] space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <div className="text-xs font-semibold text-[#9E2A2B] dark:text-[#F87171]">
-                Hands-Free Automated 3-Step Cadence Loop
+                Hands-free practice
               </div>
               <h3 className="text-lg font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
-                Step 1: 0.75x Careful Audio → Step 2: 3s Repeat Pause → Step 3: 1.0x Natural Audio
+                Slow voice, then your turn, then normal speed
               </h3>
             </div>
 
@@ -2055,7 +2024,7 @@ export const AudioShadowingTrainer: React.FC<AudioShadowingTrainerProps> = ({
               }}
               className={`min-h-[44px] px-5 py-2.5 rounded-xl text-xs font-semibold inline-flex items-center gap-2 ${
                 shadowPhase !== 'idle'
-                  ? 'bg-[#D97706] text-white'
+                  ? 'bg-[#B07D2E] text-white'
                   : 'bg-[#9E2A2B] text-white hover:bg-[#872223]'
               }`}
             >
@@ -2067,19 +2036,19 @@ export const AudioShadowingTrainer: React.FC<AudioShadowingTrainerProps> = ({
               ) : (
                 <>
                   <Play className="w-3.5 h-3.5 fill-current" />
-                  <span>Start Automated Shadowing Loop</span>
+                  <span>Start</span>
                 </>
               )}
             </button>
           </div>
 
-          <div className="p-4 rounded-xl bg-white dark:bg-[#1F1C18] border border-[#E7E0D6] dark:border-[#2E2924] flex items-center justify-between text-xs font-ipa">
-            <span>Current Loop Status:</span>
+          <div className="p-4 rounded-xl bg-white dark:bg-[#1F1C18] border border-[#E6E0D4] dark:border-[#2E2924] flex items-center justify-between text-xs font-ipa">
+            <span>Now:</span>
             <span className="font-bold text-[#9E2A2B] dark:text-[#F87171]">
               {shadowPhase === 'idle' && 'Ready to Start'}
-              {shadowPhase === 'playing-slow' && '🔊 Step 1/3: Playing 0.75x Careful Speed...'}
+              {shadowPhase === 'playing-slow' && '🔊 Step 1/3: Playing Slow Speed...'}
               {shadowPhase === 'user-repeat-pause' &&
-                `🎙️ Step 2/3: Repeat Aloud Now! (${shadowCountdown}s)`}
+                `Your turn: say it now (${shadowCountdown}s)`}
               {shadowPhase === 'playing-natural' && '🔊 Step 3/3: Playing 1.0x Natural Speed...'}
             </span>
           </div>
