@@ -1,3 +1,4 @@
+import { LEVELS, LEVEL_IDS, levelInfo } from '../data/course/levels';
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import {
   Flame,
@@ -615,17 +616,12 @@ export const ProgressSettingsView: React.FC<ProgressSettingsViewProps> = ({
       : 0;
 
   const trackStats = useMemo(() => {
-    return (['B1', 'B2', 'C1'] as CEFRLevel[]).map((lvl) => {
-      const units = lectures.filter((l) => l.level === lvl);
+    return LEVELS.map((info) => {
+      const units = lectures.filter((l) => l.level === info.id && !l.isCustomAI);
       const done = units.filter((l) => progress.completedUnitIds.includes(l.id)).length;
       const pct = units.length > 0 ? Math.round((done / units.length) * 100) : 0;
-      const label =
-        lvl === 'B1'
-          ? 'Lower-Intermediate Foundation (Lectures 01–04)'
-          : lvl === 'B2'
-          ? 'Upper-Intermediate Workplace & Media (Lectures 05–08)'
-          : 'Advanced Academic & Executive Mastery (Lectures 09–12)';
-      return { level: lvl, total: units.length, done, pct, label };
+      const label = `${info.name} (Lessons ${info.first}–${info.last})`;
+      return { level: info.id, total: units.length, done, pct, label };
     });
   }, [lectures, progress.completedUnitIds]);
 
@@ -635,11 +631,9 @@ export const ProgressSettingsView: React.FC<ProgressSettingsViewProps> = ({
   );
 
   const nextUnfinishedLecture = useMemo(() => {
-    return (
-      lectures.find((l) => !progress.completedUnitIds.includes(l.id)) ||
-      lectures[0]
-    );
-  }, [lectures, progress.completedUnitIds]);
+    const open = lectures.filter((l) => !progress.completedUnitIds.includes(l.id));
+    return open.find((l) => l.level === progress.selectedLevel) || open[0] || lectures[0];
+  }, [lectures, progress.completedUnitIds, progress.selectedLevel]);
 
   const fluencyHeatmapCells = useMemo(() => {
     const hasAnyActivity =
@@ -700,6 +694,9 @@ export const ProgressSettingsView: React.FC<ProgressSettingsViewProps> = ({
     const completedCount = progress.completedUnitIds.length;
     const streakDays = progress.currentStreakDays || 0;
     const wordsMasteredOrPracticed = unifiedMasteredWordsCount;
+    // The course grew from 12 to 74 lessons: a badge that was earned before stays earned
+    const earnedBefore = (id: string) => (progress.unlockedBadgeIds || []).includes(id);
+    const c1Stats = trackStats.find((t) => t.level === 'C1') || { done: 0, total: 0 };
     const b1Done = trackStats.find((t) => t.level === 'B1')?.done || 0;
     const b1Total = trackStats.find((t) => t.level === 'B1')?.total || 4;
     const b2Done = trackStats.find((t) => t.level === 'B2')?.done || 0;
@@ -811,14 +808,14 @@ export const ProgressSettingsView: React.FC<ProgressSettingsViewProps> = ({
         category: 'curriculum' as const,
         categoryLabel: 'Curriculum Milestone',
         tier: 'Silver' as const,
-        desc: 'Complete all 4 lectures in Track 1 · B1 Lower-Intermediate (Lectures 01–04).',
-        howToUnlock: 'Finish Lectures 01, 02, 03, and 04 covering silent clusters and SVO syntax.',
+        desc: `Complete every lesson in the B1 part (Lessons ${levelInfo('B1').first}–${levelInfo('B1').last}).`,
+        howToUnlock: 'Finish all B1 lessons, including the review at the end.',
         actionLabel: 'Resume B1 Track',
         onTriggerAction: () => nextUnfinishedLecture && onOpenLecture(nextUnfinishedLecture.id),
         current: Math.min(b1Total, b1Done),
         target: b1Total,
         unit: 'B1 units',
-        unlocked: b1Done >= b1Total && b1Total > 0,
+        unlocked: earnedBefore('b1-foundation-graduate') || (b1Done >= b1Total && b1Total > 0),
       },
       {
         id: 'b2-workplace-graduate',
@@ -827,14 +824,14 @@ export const ProgressSettingsView: React.FC<ProgressSettingsViewProps> = ({
         category: 'curriculum' as const,
         categoryLabel: 'Curriculum Milestone',
         tier: 'Gold' as const,
-        desc: 'Complete all 4 lectures in Track 2 · B2 Upper-Intermediate (Lectures 05–08).',
-        howToUnlock: 'Finish Lectures 05–08 covering schwa reduction, passive voice, and reported speech.',
+        desc: `Complete every lesson in the B2 part (Lessons ${levelInfo('B2').first}–${levelInfo('B2').last}).`,
+        howToUnlock: 'Finish all B2 lessons, including the review at the end.',
         actionLabel: 'Resume B2 Track',
         onTriggerAction: () => nextUnfinishedLecture && onOpenLecture(nextUnfinishedLecture.id),
         current: Math.min(b2Total, b2Done),
         target: b2Total,
         unit: 'B2 units',
-        unlocked: b2Done >= b2Total && b2Total > 0,
+        unlocked: earnedBefore('b2-workplace-graduate') || (b2Done >= b2Total && b2Total > 0),
       },
       {
         id: 'c1-master-linguist',
@@ -843,14 +840,14 @@ export const ProgressSettingsView: React.FC<ProgressSettingsViewProps> = ({
         category: 'curriculum' as const,
         categoryLabel: 'Curriculum Milestone',
         tier: 'Platinum' as const,
-        desc: 'Complete all 12 core curriculum lectures across B1, B2, and C1 tracks.',
-        howToUnlock: 'Complete every unit from Lecture 01 through Lecture 12.',
+        desc: `Complete every lesson in the C1 part (Lessons ${levelInfo('C1').first}–${levelInfo('C1').last}).`,
+        howToUnlock: 'Finish all C1 lessons, including the hero project.',
         actionLabel: 'Resume Next Lecture',
         onTriggerAction: () => nextUnfinishedLecture && onOpenLecture(nextUnfinishedLecture.id),
-        current: Math.min(12, completedCount),
-        target: 12,
-        unit: 'lectures',
-        unlocked: completedCount >= 12,
+        current: Math.min(c1Stats.total, c1Stats.done),
+        target: c1Stats.total,
+        unit: 'C1 units',
+        unlocked: earnedBefore('c1-master-linguist') || (c1Stats.total > 0 && c1Stats.done >= c1Stats.total),
       },
       {
         id: 'daily-challenge-champion',
@@ -1996,8 +1993,8 @@ export const ProgressSettingsView: React.FC<ProgressSettingsViewProps> = ({
       },
       {
         id: 'curriculum-complete',
-        title: 'Curriculum complete',
-        desc: 'Finish all 12 core lessons',
+        title: 'Twelve lessons strong',
+        desc: 'Finish 12 core lessons',
         category: 'learning' as const,
         artClass: 'from-[#D4E3D2] to-[#719274] text-white',
         cornerLabel: '12',
@@ -2085,6 +2082,40 @@ export const ProgressSettingsView: React.FC<ProgressSettingsViewProps> = ({
       }
     };
 
+    const buildCertificates = () => {
+      const firstDone = lectures.find((l) => progress.completedUnitIds.includes(l.id)) || lectures[0];
+      const firstSteps = progress.completedUnitIds.includes(firstDone.id)
+        ? 5
+        : Math.min(5, progress.completedStepsByLecture?.[firstDone.id]?.length || 0);
+      const statusOf = (pct: number, isOwn: boolean) =>
+        pct >= 100 ? ('earned' as const) : pct > 0 || isOwn ? ('in-progress' as const) : ('locked' as const);
+      return [
+        {
+          id: 'cert-first-lesson',
+          track: firstDone.level,
+          title: `Lesson ${firstDone.lectureNumber} · ${firstDone.title}`,
+          desc: firstSteps === 5 ? 'Your first finished lesson.' : 'Finish all 5 steps of your first lesson.',
+          pct: firstSteps * 20,
+          status: statusOf(firstSteps * 20, true),
+        },
+        ...trackStats.map((t) => {
+          const info = levelInfo(t.level);
+          const earnedOnOldCourse =
+            (t.level === 'B1' && (progress.unlockedBadgeIds || []).includes('b1-foundation-graduate')) ||
+            (t.level === 'B2' && (progress.unlockedBadgeIds || []).includes('b2-workplace-graduate'));
+          const pct = earnedOnOldCourse ? 100 : t.pct;
+          return {
+            id: `cert-${t.level.toLowerCase()}-track`,
+            track: t.level,
+            title: `${t.level} · ${info.name}`,
+            desc: `Lessons ${info.first} to ${info.last}: ${t.done} of ${t.total} finished.`,
+            pct,
+            status: statusOf(pct, t.level === progress.selectedLevel),
+          };
+        }),
+      ];
+    };
+
     const b1Track = trackStats.find((t) => t.level === 'B1') || { done: 0, total: 4, pct: 0 };
     const b2Track = trackStats.find((t) => t.level === 'B2') || { done: 0, total: 4, pct: 0 };
     const c1Track = trackStats.find((t) => t.level === 'C1') || { done: 0, total: 4, pct: 0 };
@@ -2166,98 +2197,9 @@ export const ProgressSettingsView: React.FC<ProgressSettingsViewProps> = ({
             Math.max(8, Math.round((learnerXP / nextLevelXPThreshold) * 100))
           );
 
-          const lecture01Id = lectures[0]?.id || 'lecture-1-silent-consonants';
-          const isLecture01Done =
-            progress.completedUnitIds.includes(lecture01Id) ||
-            completedLessonsCount >= 1 ||
-            (progress.completedStepsByLecture?.[lecture01Id]?.length || 0) >= 5;
-          const lecture01StepsDone = isLecture01Done
-            ? 5
-            : Math.max(
-                progress.completedStepsByLecture?.[lecture01Id]?.length || 0,
-                earnedEditorialCount > 0 ? 5 : 0
-              );
-          const lecture01Pct = Math.min(100, Math.round((lecture01StepsDone / 5) * 100));
-          const lecture01ScoreRec = progress.moduleScores?.[lecture01Id];
-          const lecture01Acc = lecture01ScoreRec
-            ? Math.round(
-                ((lecture01ScoreRec.spellingScore +
-                  lecture01ScoreRec.grammarScore +
-                  (lecture01ScoreRec.dialogueScore || 0)) /
-                  Math.max(
-                    1,
-                    lecture01ScoreRec.spellingTotal +
-                      lecture01ScoreRec.grammarTotal +
-                      (lecture01ScoreRec.dialogueTotal || 0)
-                  )) *
-                  100
-              )
-            : skillMetrics.overallAccuracy ?? 86;
+          const certificateItems = buildCertificates();
 
-          const b1CertPct =
-            b1Track.pct > 0 ? b1Track.pct : lecture01Pct >= 100 ? 25 : 0;
-          const b2CertPct = b2Track.pct;
-          const c1CertPct = c1Track.pct;
-
-          const certificateItems = [
-            {
-              id: 'cert-lecture-01',
-              track: 'B1' as CEFRLevel,
-              title: 'Lecture 01 · Silent Consonants',
-              desc: `Completed all 5 steps with ${lecture01Acc}% quiz accuracy.`,
-              pct: lecture01Pct,
-              status:
-                lecture01Pct >= 100
-                  ? ('earned' as const)
-                  : lecture01Pct > 0
-                  ? ('in-progress' as const)
-                  : ('in-progress' as const),
-            },
-            {
-              id: 'cert-b1-track',
-              track: 'B1' as CEFRLevel,
-              title: 'B1 Foundation track',
-              desc: 'Lectures 01, 02, 07 and 08 at B1 level.',
-              pct: b1CertPct,
-              status:
-                b1CertPct >= 100
-                  ? ('earned' as const)
-                  : b1CertPct > 0
-                  ? ('in-progress' as const)
-                  : ('in-progress' as const),
-            },
-            {
-              id: 'cert-b2-track',
-              track: 'B2' as CEFRLevel,
-              title: 'B2 Workplace track',
-              desc: 'Five workplace-English lectures at B2 level.',
-              pct: b2CertPct,
-              status:
-                b2CertPct >= 100
-                  ? ('earned' as const)
-                  : b2CertPct > 0
-                  ? ('in-progress' as const)
-                  : ('locked' as const),
-            },
-            {
-              id: 'cert-c1-track',
-              track: 'C1' as CEFRLevel,
-              title: 'C1 Advanced track',
-              desc: 'Academic and executive English at C1 level.',
-              pct: c1CertPct,
-              status:
-                c1CertPct >= 100
-                  ? ('earned' as const)
-                  : c1CertPct > 0
-                  ? ('in-progress' as const)
-                  : ('locked' as const),
-            },
-          ];
-
-          const earnedCertificatesCount = Math.max(
-            1,
-            certificateItems.filter((c) => c.status === 'earned').length
-          );
+          const earnedCertificatesCount = certificateItems.filter((c) => c.status === 'earned').length;
 
           if (progressSubView !== 'overview') {
             return (
@@ -2433,7 +2375,7 @@ export const ProgressSettingsView: React.FC<ProgressSettingsViewProps> = ({
               {(() => {
                 const activeLevel = progress.selectedLevel || 'B1';
                 const currentTrackObj =
-                  activeLevel === 'B1' ? b1Track : activeLevel === 'B2' ? b2Track : c1Track;
+                  trackStats.find((t) => t.level === activeLevel) || trackStats[0];
 
                 const trackLectures = lectures.filter((l) => l.level === activeLevel);
                 const totalTrackSteps = Math.max(1, trackLectures.length * 5);
@@ -2993,139 +2935,57 @@ export const ProgressSettingsView: React.FC<ProgressSettingsViewProps> = ({
                   </div>
                   <span className="px-2.5 py-1 rounded-full bg-[#EAF0F4] dark:bg-sky-950/60 text-[#55738A] dark:text-sky-300 text-[10px] font-semibold">
                     {progress.selectedLevel || 'B1'}{' '}
-                    {progress.selectedLevel === 'C1'
-                      ? 'Advanced'
-                      : progress.selectedLevel === 'B2'
-                      ? 'Workplace'
-                      : 'Foundation'}
+                    {levelInfo(progress.selectedLevel).short}
                   </span>
                 </div>
 
-                {/* 3-Node Connected Stepper */}
-                <div className="flex items-center my-6 px-2">
-                  {/* Node B1 */}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (b1Track.done >= b1Track.total) {
-                        speechService.playCelebrationChime('milestone');
-                      } else if (nextUnfinishedLecture) {
-                        onOpenLecture(nextUnfinishedLecture.id);
-                      }
-                    }}
-                    title={
-                      b1Track.done >= b1Track.total
-                        ? 'B1 Foundation Track Completed — Tap to celebrate!'
-                        : 'Continue B1 Foundation Track'
-                    }
-                    className="w-16 flex flex-col items-center gap-1 shrink-0 focus:outline-none group"
-                  >
-                    <span
-                      className={`w-9 h-9 rounded-full grid place-items-center text-xs font-bold transition-transform group-hover:scale-105 ${
-                        b1Track.done >= b1Track.total
-                          ? 'bg-[#E6EFE7] text-[#52765B]'
-                          : 'bg-[#B7332C] text-white shadow-[0_0_0_5px_#F8E9E5] dark:shadow-none'
-                      }`}
-                    >
-                      {b1Track.done >= b1Track.total ? (
-                        <Check className="w-4 h-4" />
-                      ) : (
-                        String(nextUnfinishedLecture?.lectureNumber || 1).padStart(2, '0')
-                      )}
-                    </span>
-                    <b className="text-xs text-[#282522] dark:text-[#F1ECE4]">B1</b>
-                    <small className="text-[10px] text-[#79736D]">Foundation</small>
-                  </button>
-
-                  {/* Segment B1 -> B2 */}
-                  <div className="h-1 flex-1 bg-[#ECE7DF] dark:bg-[#403C37] -mx-1 mb-7 rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-[#77947A] rounded-full transition-all duration-300"
-                      style={{ width: `${b1Track.pct}%` }}
-                    />
-                  </div>
-
-                  {/* Node B2 */}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (b2Track.done >= b2Track.total) {
-                        speechService.playCelebrationChime('milestone');
-                      } else if (b1Track.done >= b1Track.total && nextUnfinishedLecture) {
-                        onOpenLecture(nextUnfinishedLecture.id);
-                      }
-                    }}
-                    title={
-                      b2Track.done >= b2Track.total
-                        ? 'B2 Workplace Track Completed — Tap to celebrate!'
-                        : 'B2 Workplace Track'
-                    }
-                    className="w-16 flex flex-col items-center gap-1 shrink-0 focus:outline-none group"
-                  >
-                    <span
-                      className={`w-9 h-9 rounded-full grid place-items-center text-xs font-bold transition-transform group-hover:scale-105 ${
-                        b2Track.done >= b2Track.total
-                          ? 'bg-[#E6EFE7] text-[#52765B]'
-                          : b1Track.done >= b1Track.total
-                          ? 'bg-[#B7332C] text-white shadow-[0_0_0_5px_#F8E9E5] dark:shadow-none'
-                          : 'bg-[#F0ECE5] dark:bg-[#383530] text-[#A49C92]'
-                      }`}
-                    >
-                      {b2Track.done >= b2Track.total ? (
-                        <Check className="w-4 h-4" />
-                      ) : b1Track.done >= b1Track.total ? (
-                        String(nextUnfinishedLecture?.lectureNumber || 5).padStart(2, '0')
-                      ) : (
-                        <Lock className="w-3.5 h-3.5" />
-                      )}
-                    </span>
-                    <b className="text-xs text-[#282522] dark:text-[#F1ECE4]">B2</b>
-                    <small className="text-[10px] text-[#79736D]">Workplace</small>
-                  </button>
-
-                  {/* Segment B2 -> C1 */}
-                  <div className="h-1 flex-1 bg-[#ECE7DF] dark:bg-[#403C37] -mx-1 mb-7 rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-[#77947A] rounded-full transition-all duration-300"
-                      style={{ width: `${b2Track.pct}%` }}
-                    />
-                  </div>
-
-                  {/* Node C1 */}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (c1Track.done >= c1Track.total) {
-                        speechService.playCelebrationChime('milestone');
-                      } else if (b2Track.done >= b2Track.total && nextUnfinishedLecture) {
-                        onOpenLecture(nextUnfinishedLecture.id);
-                      }
-                    }}
-                    title={
-                      c1Track.done >= c1Track.total
-                        ? 'C1 Advanced Track Completed — Tap to celebrate!'
-                        : 'C1 Advanced Track'
-                    }
-                    className="w-16 flex flex-col items-center gap-1 shrink-0 focus:outline-none group"
-                  >
-                    <span
-                      className={`w-9 h-9 rounded-full grid place-items-center text-xs font-bold transition-transform group-hover:scale-105 ${
-                        c1Track.done >= c1Track.total
-                          ? 'bg-[#E6EFE7] text-[#52765B]'
-                          : b2Track.done >= b2Track.total
-                          ? 'bg-[#B7332C] text-white shadow-[0_0_0_5px_#F8E9E5] dark:shadow-none'
-                          : 'bg-[#F0ECE5] dark:bg-[#383530] text-[#A49C92]'
-                      }`}
-                    >
-                      {c1Track.done >= c1Track.total ? (
-                        <Check className="w-4 h-4" />
-                      ) : (
-                        <Lock className="w-3.5 h-3.5" />
-                      )}
-                    </span>
-                    <b className="text-xs text-[#282522] dark:text-[#F1ECE4]">C1</b>
-                    <small className="text-[10px] text-[#79736D]">Advanced</small>
-                  </button>
+                {/* Connected stepper: one node per level */}
+                <div className="flex items-start my-6">
+                  {trackStats.map((t, i) => {
+                    const isDone = t.total > 0 && t.done >= t.total;
+                    const isOwn = t.level === (progress.selectedLevel || 'B1');
+                    return (
+                      <React.Fragment key={t.level}>
+                        {i > 0 && (
+                          <div className="h-1 flex-1 min-w-1.5 bg-[#ECE7DF] dark:bg-[#403C37] mt-4 rounded-full overflow-hidden">
+                            <div
+                              className="h-full bg-[#77947A] rounded-full transition-all duration-300"
+                              style={{ width: `${trackStats[i - 1].pct}%` }}
+                            />
+                          </div>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (isDone) {
+                              speechService.playCelebrationChime('milestone');
+                              return;
+                            }
+                            const next = lectures.find(
+                              (l) => l.level === t.level && !progress.completedUnitIds.includes(l.id)
+                            );
+                            if (isOwn && next) onOpenLecture(next.id);
+                          }}
+                          title={`${t.level} ${levelInfo(t.level).name}: ${t.done} of ${t.total} lessons`}
+                          className="w-11 sm:w-14 flex flex-col items-center gap-1 shrink-0 group"
+                        >
+                          <span
+                            className={`w-9 h-9 rounded-full grid place-items-center text-xs font-bold transition-transform group-hover:scale-105 ${
+                              isDone
+                                ? 'bg-[#E6EFE7] text-[#52765B]'
+                                : isOwn
+                                ? 'bg-[#9E2A2B] text-white shadow-[0_0_0_5px_#F8E9E5] dark:shadow-none'
+                                : 'bg-[#F0ECE5] dark:bg-[#383530] text-[#6E685F] dark:text-[#A8A29E]'
+                            }`}
+                          >
+                            {isDone ? <Check className="w-4 h-4" /> : t.done}
+                          </span>
+                          <b className="text-[11px] sm:text-xs text-[#282522] dark:text-[#F1ECE4] whitespace-nowrap">{t.level}</b>
+                          <small className="text-[9px] sm:text-[10px] text-[#79736D] dark:text-[#A69F96]">{levelInfo(t.level).short}</small>
+                        </button>
+                      </React.Fragment>
+                    );
+                  })}
                 </div>
 
                 {/* Bottom Callout */}
@@ -3617,89 +3477,7 @@ export const ProgressSettingsView: React.FC<ProgressSettingsViewProps> = ({
 
             {/* Certificates Section at the End (Matching Image 2) */}
             {(() => {
-              const lecture01Id = lectures[0]?.id || 'lecture-1-silent-consonants';
-              const isLecture01Done =
-                progress.completedUnitIds.includes(lecture01Id) ||
-                completedLessonsCount >= 1 ||
-                (progress.completedStepsByLecture?.[lecture01Id]?.length || 0) >= 5;
-              const lecture01StepsDone = isLecture01Done
-                ? 5
-                : Math.max(
-                    progress.completedStepsByLecture?.[lecture01Id]?.length || 0,
-                    earnedEditorialCount > 0 ? 5 : 0
-                  );
-              const lecture01Pct = Math.min(100, Math.round((lecture01StepsDone / 5) * 100));
-              const lecture01ScoreRec = progress.moduleScores?.[lecture01Id];
-              const lecture01Acc = lecture01ScoreRec
-                ? Math.round(
-                    ((lecture01ScoreRec.spellingScore +
-                      lecture01ScoreRec.grammarScore +
-                      (lecture01ScoreRec.dialogueScore || 0)) /
-                      Math.max(
-                        1,
-                        lecture01ScoreRec.spellingTotal +
-                          lecture01ScoreRec.grammarTotal +
-                          (lecture01ScoreRec.dialogueTotal || 0)
-                      )) *
-                      100
-                  )
-                : skillMetrics.overallAccuracy ?? 86;
-
-              const b1CertPct =
-                b1Track.pct > 0 ? b1Track.pct : lecture01Pct >= 100 ? 25 : 0;
-              const b2CertPct = b2Track.pct;
-              const c1CertPct = c1Track.pct;
-
-              const certificateCards = [
-                {
-                  id: 'cert-lecture-01',
-                  track: 'B1' as CEFRLevel,
-                  title: 'Lecture 01 · Silent Consonants',
-                  desc: `Completed all 5 steps with ${lecture01Acc}% quiz accuracy.`,
-                  pct: lecture01Pct,
-                  status:
-                    lecture01Pct >= 100
-                      ? ('earned' as const)
-                      : ('in-progress' as const),
-                },
-                {
-                  id: 'cert-b1-track',
-                  track: 'B1' as CEFRLevel,
-                  title: 'B1 Foundation track',
-                  desc: 'Lectures 01, 02, 07 and 08 at B1 level.',
-                  pct: b1CertPct,
-                  status:
-                    b1CertPct >= 100
-                      ? ('earned' as const)
-                      : ('in-progress' as const),
-                },
-                {
-                  id: 'cert-b2-track',
-                  track: 'B2' as CEFRLevel,
-                  title: 'B2 Workplace track',
-                  desc: 'Five workplace-English lectures at B2 level.',
-                  pct: b2CertPct,
-                  status:
-                    b2CertPct >= 100
-                      ? ('earned' as const)
-                      : b2CertPct > 0
-                      ? ('in-progress' as const)
-                      : ('locked' as const),
-                },
-                {
-                  id: 'cert-c1-track',
-                  track: 'C1' as CEFRLevel,
-                  title: 'C1 Advanced track',
-                  desc: 'Academic and executive English at C1 level.',
-                  pct: c1CertPct,
-                  status:
-                    c1CertPct >= 100
-                      ? ('earned' as const)
-                      : c1CertPct > 0
-                      ? ('in-progress' as const)
-                      : ('locked' as const),
-                },
-              ];
+              const certificateCards = buildCertificates();
 
               return (
                 <div className="pt-4 space-y-3.5">
@@ -4077,26 +3855,12 @@ export const ProgressSettingsView: React.FC<ProgressSettingsViewProps> = ({
               ariaLabel="Learning level"
               value={(progress.currentLevel || progress.selectedLevel || 'B1') as CEFRLevel}
               onChange={(lvl) => onUpdateLevel(lvl)}
-              options={[
-                {
-                  value: 'B1',
-                  label: 'B1 · Foundation',
-                  sub: 'Everyday confidence & core silent letters',
-                  badge: 'Lessons 01–04',
-                },
-                {
-                  value: 'B2',
-                  label: 'B2 · Workplace',
-                  sub: 'Clear workplace & media communication',
-                  badge: 'Lessons 05–08',
-                },
-                {
-                  value: 'C1',
-                  label: 'C1 · Advanced',
-                  sub: 'Academic & executive fluency',
-                  badge: 'Lessons 09–12',
-                },
-              ]}
+              options={LEVELS.map((lvl) => ({
+                value: lvl.id,
+                label: `${lvl.id} · ${lvl.short}`,
+                sub: lvl.can,
+                badge: `Lessons ${lvl.first}–${lvl.last}`,
+              }))}
             />
           </div>
 
@@ -5674,7 +5438,7 @@ export const ProgressSettingsView: React.FC<ProgressSettingsViewProps> = ({
                 Current Target CEFR Track:
               </label>
               <div className="grid grid-cols-3 gap-2">
-                {(['B1', 'B2', 'C1'] as CEFRLevel[]).map((lvl) => (
+                {LEVEL_IDS.map((lvl) => (
                   <button
                     key={lvl}
                     onClick={() => onUpdateLevel(lvl)}

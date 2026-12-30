@@ -2147,8 +2147,8 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
       setSprintCombo(0);
       setSprintFeedback('wrong');
       onRecordMistake({
-        lectureId: lectures[0]?.id || 'lecture-1-silent-consonants',
-        lectureNumber: 1,
+        lectureId: 'lecture-1-silent-consonants',
+        lectureNumber: 42,
         category: 'spelling',
         sourceType: 'spelling',
         prompt: `60s Phonics Sprint: Complete the silent cluster in "${item.maskedDisplay}" (${item.nepali})`,
@@ -2963,8 +2963,8 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
                   : [...prev, currentQ.target.id]
               );
               onRecordMistake({
-                lectureId: lectures[0]?.id || 'lecture-1-silent-consonants',
-                lectureNumber: 1,
+                lectureId: 'lecture-1-silent-consonants',
+                lectureNumber: 42,
                 sourceType: 'vocab-quiz',
                 prompt: `NAATI Translation (${currentQ.target.domainLabel}): "${currentQ.promptWord}"`,
                 nepaliHint: `${currentQ.target.english} (${currentQ.target.ipa}) = ${currentQ.target.nepali}`,

@@ -295,6 +295,23 @@ export interface UserProgressState {
   rolePlayCompletedIds?: string[];
   examHistory?: ExamSimulationRecord[];
   studyActivityByDate?: Record<string, number>;
+  /** Lectures that were open before the 74-lesson course; they never lock again */
+  keepOpenLectureIds?: string[];
+  /** Phonetics section: finished lessons and how well each sound is known */
+  phonetics?: PhoneticsProgress;
+}
+
+export interface SoundRecord {
+  /** Right and wrong answers in ear training, symbols and quizzes */
+  ok: number;
+  no: number;
+  /** Right answers in a row */
+  run: number;
+}
+
+export interface PhoneticsProgress {
+  doneLessonIds: string[];
+  sounds: Record<string, SoundRecord>;
 }
 
 

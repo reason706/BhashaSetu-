@@ -1,3 +1,5 @@
+import { ORIGINAL_TO_SEQUENTIAL_LECTURE_NUMBER } from './lectureEnhancements';
+import { levelForLesson, ORIGINAL_LECTURE_IDS } from './course/levels';
 import { CEFRLevel, LectureUnit, VocabularyItem, WordSegment } from '../types/curriculum';
 
 export interface EnrichedLexiconItem extends VocabularyItem {
@@ -497,44 +499,30 @@ export function getMassiveLexicon(lectures: LectureUnit[]): EnrichedLexiconItem[
   const items: EnrichedLexiconItem[] = [];
   const seenWords = new Set<string>();
 
-  const lectureMap = new Map<number, LectureUnit>();
-  for (const lec of lectures) {
-    lectureMap.set(lec.lectureNumber, lec);
-  }
-
-  const origToSeqMap: Record<number, number> = {
-    1: 1,
-    2: 2,
-    7: 3,
-    8: 4,
-    3: 5,
-    4: 6,
-    9: 7,
-    10: 8,
-    5: 9,
-    6: 10,
-    11: 11,
-    12: 12,
-  };
-
+  const lectureById = new Map(lectures.map((lec) => [lec.id, lec]));
+  // Seeds below are written against the 12 original lectures
   const getLectureMeta = (lectureNum: number) => {
     const rawNorm = ((lectureNum - 1) % 12) + 1;
-    const normalized = origToSeqMap[rawNorm] ?? rawNorm;
-    const lec = lectureMap.get(normalized) || lectures[0];
+    const number = ORIGINAL_TO_SEQUENTIAL_LECTURE_NUMBER[rawNorm];
+    const id = ORIGINAL_LECTURE_IDS.find((x) => x.startsWith(`lecture-${rawNorm}-`));
+    const lec = (id && lectureById.get(id)) || lectures[0];
     return {
-      lectureId: lec ? lec.id : `lecture-${normalized}`,
-      lectureNumber: normalized,
-      lectureTitle: lec ? lec.title : `Lecture ${normalized}`,
+      lectureId: lec ? lec.id : `lecture-${rawNorm}`,
+      lectureNumber: number,
+      lectureTitle: lec ? lec.title : `Lecture ${number}`,
       category: lec ? lec.category : 'Core Curriculum',
-      level: (lec ? lec.level : normalized <= 4 ? 'B1' : normalized <= 8 ? 'B2' : 'C1') as CEFRLevel,
+      level: levelForLesson(number),
     };
   };
 
   // 1. Add all Core Lesson Vocabulary Words from the active lectures first
+  // Words from the newer course lessons do not go into `seenWords`: the generated entries
+  // below keep their ids, so words that learners saved earlier are never lost.
+  const isNewCourseLesson = (lec: LectureUnit) => lec.id.startsWith('course-');
   for (const lec of lectures) {
     for (const v of lec.moduleA_vocabulary) {
       const key = v.word.toLowerCase();
-      seenWords.add(key);
+      if (!isNewCourseLesson(lec)) seenWords.add(key);
       items.push({
         ...v,
         lectureId: lec.id,

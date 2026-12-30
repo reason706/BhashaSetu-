@@ -1,6 +1,8 @@
 import { LectureUnit } from '../types/curriculum';
 import { CORE_SYLLABUS_PART_2 } from './curriculumDetails';
 import { enrichSyllabusWithEnhancements } from './lectureEnhancements';
+import { COURSE_LESSONS } from './course';
+import { ORIGINAL_LECTURE_EXTRAS } from './course/originals';
 
 const RAW_CORE_SYLLABUS: LectureUnit[] = [
   // ============================================================================
@@ -2357,6 +2359,10 @@ const RAW_CORE_SYLLABUS: LectureUnit[] = [
   ...CORE_SYLLABUS_PART_2,
 ];
 
-export const CORE_SYLLABUS: LectureUnit[] = enrichSyllabusWithEnhancements(RAW_CORE_SYLLABUS);
+/** The whole course in order: 62 new lessons plus the 12 original lectures at their new places */
+export const CORE_SYLLABUS: LectureUnit[] = [
+  ...COURSE_LESSONS,
+  ...enrichSyllabusWithEnhancements(RAW_CORE_SYLLABUS).map((lec) => ({ ...lec, ...ORIGINAL_LECTURE_EXTRAS[lec.id] })),
+].sort((a, b) => a.lectureNumber - b.lectureNumber);
 
 

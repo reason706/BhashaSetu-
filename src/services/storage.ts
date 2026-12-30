@@ -1,3 +1,4 @@
+import { lecturesOpenBefore } from '../data/course/levels';
 import {
   UserProgressState,
   LectureUnit,
@@ -197,6 +198,9 @@ export function loadUserProgress(): UserProgressState {
         : [],
       examHistory: Array.isArray(parsed.examHistory) ? parsed.examHistory : [],
       studyActivityByDate: parsed.studyActivityByDate || {},
+      keepOpenLectureIds: Array.isArray(parsed.keepOpenLectureIds)
+        ? parsed.keepOpenLectureIds
+        : lecturesOpenBefore(parsed),
     };
   } catch {
     return { ...DEFAULT_USER_PROGRESS };
@@ -802,6 +806,7 @@ export function completeOnboarding(
   const nextState: UserProgressState = {
     ...state,
     selectedLevel: level,
+    currentLevel: level,
     dailyGoalMinutes,
     onboardingComplete: true,
   };

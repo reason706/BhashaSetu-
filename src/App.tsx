@@ -48,9 +48,11 @@ import {
   Compass,
   Type,
   Plus,
+  AudioLines,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import { CORE_SYLLABUS } from './data/syllabus';
+import { LAST_COURSE_LESSON, LEVELS, LEVEL_IDS, isLessonOpen, lecturesOpenBefore, levelIndex, levelInfo } from './data/course/levels';
 import { enrichSyllabusWithEnhancements } from './data/lectureEnhancements';
 import { getMassiveLexicon } from './data/massiveLexicon';
 import {
@@ -121,7 +123,7 @@ import {
 import { Toaster, toast } from 'sonner';
 import { WordPhoneticsPopover } from './components/ui/ResponsivePrimitives';
 
-type NavTab = 'home' | 'lessons' | 'dictionary' | 'arena' | 'progress' | 'settings' | 'about';
+type NavTab = 'home' | 'lessons' | 'dictionary' | 'arena' | 'phonetics' | 'progress' | 'settings' | 'about';
 
 export default function App() {
   const [progress, setProgress] = useState<UserProgressState>(() => loadUserProgress());
@@ -135,6 +137,8 @@ export default function App() {
   const [lessonTopicSearch, setLessonTopicSearch] = useState('');
   // Phones: the full lesson/track progress card is collapsed behind a toggle
   const [isLessonProgressExpanded, setIsLessonProgressExpanded] = useState(false);
+  // Which parts of the course are unfolded (undefined = the default for that part)
+  const [openParts, setOpenParts] = useState<Partial<Record<CEFRLevel, boolean>>>({});
   const [expandedLessonPreviewId, setExpandedLessonPreviewId] = useState<string | null>(null);
 
   // Global Top Search Bar State
@@ -432,8 +436,12 @@ export default function App() {
           idbState.savedWordIds?.length > 0 ||
           Boolean(idbState.lastStudyDate))
       ) {
-        setProgress(idbState);
-        saveUserProgress(idbState);
+        const restored = {
+          ...idbState,
+          keepOpenLectureIds: idbState.keepOpenLectureIds ?? lecturesOpenBefore(idbState),
+        };
+        setProgress(restored);
+        saveUserProgress(restored);
       }
     });
   }, []);
@@ -519,7 +527,14 @@ export default function App() {
   ]);
 
   const allLectures: LectureUnit[] = useMemo(() => {
-    return [...CORE_SYLLABUS, ...enrichSyllabusWithEnhancements(progress.customLectures)];
+    // AI lessons are numbered after the course, so they never clash with a course lesson
+    return [
+      ...CORE_SYLLABUS,
+      ...enrichSyllabusWithEnhancements(progress.customLectures).map((lec, i) => ({
+        ...lec,
+        lectureNumber: LAST_COURSE_LESSON + 1 + i,
+      })),
+    ];
   }, [progress.customLectures]);
 
   const massiveLexicon = useMemo(() => {
@@ -534,14 +549,15 @@ export default function App() {
     ).length;
     const overallPercent = totalUnits > 0 ? Math.round((completedCount / totalUnits) * 100) : 0;
 
-    const b1Lectures = allLectures.filter((l) => l.level === 'B1');
-    const b1Done = b1Lectures.filter((l) => progress.completedUnitIds.includes(l.id)).length;
-
-    const b2Lectures = allLectures.filter((l) => l.level === 'B2');
-    const b2Done = b2Lectures.filter((l) => progress.completedUnitIds.includes(l.id)).length;
-
-    const c1Lectures = allLectures.filter((l) => l.level === 'C1');
-    const c1Done = c1Lectures.filter((l) => progress.completedUnitIds.includes(l.id)).length;
+    const byLevel = Object.fromEntries(
+      LEVELS.map((lvl) => {
+        const units = CORE_SYLLABUS.filter((l) => l.level === lvl.id);
+        return [
+          lvl.id,
+          { total: units.length, done: units.filter((l) => progress.completedUnitIds.includes(l.id)).length },
+        ];
+      })
+    ) as Record<CEFRLevel, { total: number; done: number }>;
 
     const scoreRecords = Object.values(progress.moduleScores) as ModuleScoreRecord[];
     const totalCorrect = scoreRecords.reduce(
@@ -559,12 +575,7 @@ export default function App() {
       totalUnits,
       completedCount,
       overallPercent,
-      b1Total: b1Lectures.length,
-      b1Done,
-      b2Total: b2Lectures.length,
-      b2Done,
-      c1Total: c1Lectures.length,
-      c1Done,
+      byLevel,
       avgQuizAccuracy,
     };
   }, [allLectures, progress.completedUnitIds, progress.moduleScores]);
@@ -575,13 +586,24 @@ export default function App() {
   }, [allLectures, activeLectureId]);
 
   const recommendedLecture = useMemo(() => {
-    const matchingUnfinished = allLectures.find(
-      (l) => l.level === progress.selectedLevel && !progress.completedUnitIds.includes(l.id)
+    const open = allLectures.filter((l) => !progress.completedUnitIds.includes(l.id));
+    const started = (l: LectureUnit) => (progress.completedStepsByLecture?.[l.id]?.length || 0) > 0;
+    const own = open.filter((l) => l.level === progress.selectedLevel);
+    // A lesson that is already started comes first, then the next one at the learner's level
+    return (
+      own.find(started) ||
+      own[0] ||
+      open.find(started) ||
+      open.find((l) => levelIndex(l.level) > levelIndex(progress.selectedLevel)) ||
+      open[0] ||
+      allLectures[0]
     );
-    if (matchingUnfinished) return matchingUnfinished;
-    const anyUnfinished = allLectures.find((l) => !progress.completedUnitIds.includes(l.id));
-    return anyUnfinished || allLectures[0];
-  }, [allLectures, progress.selectedLevel, progress.completedUnitIds]);
+  }, [
+    allLectures,
+    progress.selectedLevel,
+    progress.completedUnitIds,
+    progress.completedStepsByLecture,
+  ]);
 
   const handleToggleSaveWord = (wordId: string) => {
     setProgress((prev) => toggleSavedWord(prev, wordId));
@@ -629,12 +651,8 @@ export default function App() {
             `🎉 ${trackLevel} Track Milestone Completed!`,
             {
               description: `You finished all ${trackLectures.length} lectures in the ${
-                trackLevel === 'B1'
-                  ? 'B1 Foundation'
-                  : trackLevel === 'B2'
-                  ? 'B2 Workplace'
-                  : 'C1 Advanced'
-              } curriculum track!`,
+                `${trackLevel} ${levelInfo(trackLevel).short}`
+              } part of the course!`,
               duration: 6000,
             }
           );
@@ -1043,22 +1061,22 @@ export default function App() {
         id: 'b1-foundation-graduate',
         title: 'B1 Foundation Graduate',
         nepaliTitle: 'B1 आधारभूत तह पूरा',
-        desc: 'Completed all 4 lectures in Track 1 · B1 Lower-Intermediate!',
-        unlocked: courseStats.b1Done >= courseStats.b1Total && courseStats.b1Total > 0,
+        desc: 'Completed every lesson in the B1 part of the course!',
+        unlocked: courseStats.byLevel.B1.done >= courseStats.byLevel.B1.total,
       },
       {
         id: 'b2-workplace-graduate',
         title: 'B2 Workplace Graduate',
         nepaliTitle: 'B2 कार्यस्थल तह पूरा',
-        desc: 'Completed all 4 lectures in Track 2 · B2 Upper-Intermediate!',
-        unlocked: courseStats.b2Done >= courseStats.b2Total && courseStats.b2Total > 0,
+        desc: 'Completed every lesson in the B2 part of the course!',
+        unlocked: courseStats.byLevel.B2.done >= courseStats.byLevel.B2.total,
       },
       {
         id: 'c1-master-linguist',
         title: 'C1 Master Linguist',
         nepaliTitle: 'C1 उच्च तह विशेषज्ञ',
-        desc: 'Completed all 12 core curriculum lectures from B1 to C1!',
-        unlocked: completedCount >= 12,
+        desc: 'Completed every lesson in the C1 part of the course!',
+        unlocked: courseStats.byLevel.C1.done >= courseStats.byLevel.C1.total,
       },
       {
         id: 'daily-challenge-champion',
@@ -1412,49 +1430,24 @@ export default function App() {
   ]);
 
   // Editorial Curriculum Metadata mapping for Lessons 01–12 matching Screenshot 2
-  const getEditorialLessonPresentation = (lecture: LectureUnit) => {
-    const num = lecture.lectureNumber;
-    const editorialTitles: Record<number, { title: string; sub: string; duration: number }> = {
-      1: {
-        title: 'Silent K, W & P · Start speaking clearly',
-        sub: 'Vocabulary · Phonics · SVO word order',
-        duration: 15,
-      },
-      2: {
-        title: 'Past and present · Tell your story',
-        sub: 'Silent B, T & N · Present perfect',
-        duration: 18,
-      },
-      3: {
-        title: 'Describe more · Words that paint a picture',
-        sub: 'Vowel patterns · Comparatives · Clear examples',
-        duration: 16,
-      },
-      4: {
-        title: 'Listen closely · The quiet T and L',
-        sub: 'Often, whistle, castle · Spelling patterns',
-        duration: 12,
-      },
-      5: {
-        title: 'Sound natural · Stress, schwa & polite questions',
-        sub: 'Connected speech · Indirect questions',
-        duration: 20,
-      },
-      6: {
-        title: 'Words that sound alike · Choose with care',
-        sub: 'Spelling families · Workplace English',
-        duration: 17,
-      },
-    };
-    const preset = editorialTitles[num];
-    return {
-      displayTitle: preset ? preset.title : lecture.title,
-      displaySub: preset
-        ? preset.sub
-        : `${lecture.moduleC_spelling.ruleTitle} · ${lecture.moduleD_grammar.topicTitle}`,
-      duration: preset ? preset.duration : lecture.estimatedMinutes,
-    };
-  };
+  const getEditorialLessonPresentation = (lecture: LectureUnit) => ({
+    displayTitle: lecture.title,
+    displaySub: lecture.isReview
+      ? 'Review and part test'
+      : `${lecture.moduleB_pronunciation[0]?.ruleTitle || lecture.moduleC_spelling.ruleTitle} · ${lecture.moduleD_grammar.topicTitle}`,
+    duration: lecture.estimatedMinutes,
+  });
+
+  // Home shows the learner's own part and its neighbours, never the whole course at once
+  const homeTracks = (() => {
+    const start = Math.min(LEVELS.length - 3, Math.max(0, levelIndex(progress.selectedLevel)));
+    return LEVELS.slice(start, start + 3).map((lvl) => ({
+      id: lvl.id,
+      label: `${lvl.id} ${lvl.short}`,
+      color: lvl.color,
+      ...courseStats.byLevel[lvl.id],
+    }));
+  })();
 
   // Lessons page: one topic matcher shared by the level groups, pill counts and empty state
   const lessonMatchesTopic = (l: LectureUnit, rawQuery: string) => {
@@ -1479,9 +1472,7 @@ export default function App() {
     const matching = CORE_SYLLABUS.filter((l) => lessonMatchesTopic(l, lessonTopicSearch));
     return {
       ALL: matching.length,
-      B1: matching.filter((l) => l.level === 'B1').length,
-      B2: matching.filter((l) => l.level === 'B2').length,
-      C1: matching.filter((l) => l.level === 'C1').length,
+      ...Object.fromEntries(LEVEL_IDS.map((id) => [id, matching.filter((l) => l.level === id).length])),
     } as Record<'ALL' | CEFRLevel, number>;
   })();
 
@@ -1984,10 +1975,10 @@ export default function App() {
 
                 {/* 4. Quick Settings Controls inside Avatar Menu */}
                 <div className="space-y-2 pt-1 border-t border-[#EFEAE0] dark:border-[#2E2924] text-xs">
-                  <div className="flex items-center justify-between py-1">
+                  <div className="flex items-center justify-between py-1 gap-2 flex-wrap">
                     <span className="text-[#57534E] dark:text-[#A8A29E]">Learning level</span>
                     <div className="flex items-center gap-1">
-                      {(['B1', 'B2', 'C1'] as CEFRLevel[]).map((lvl) => (
+                      {LEVEL_IDS.map((lvl) => (
                         <button
                           key={lvl}
                           type="button"
@@ -2091,6 +2082,12 @@ export default function App() {
                     label: 'Lessons',
                     icon: BookOpen,
                     isActive: activeTab === 'lessons' || Boolean(activeLectureId),
+                  },
+                  {
+                    id: 'phonetics' as NavTab,
+                    label: 'Phonetics',
+                    icon: AudioLines,
+                    isActive: activeTab === 'phonetics',
                   },
                   {
                     id: 'dictionary' as NavTab,
@@ -2569,9 +2566,7 @@ export default function App() {
                 {(
                   [
                     { id: 'ALL', label: 'All' },
-                    { id: 'B1', label: 'B1 Foundation' },
-                    { id: 'B2', label: 'B2 Workplace' },
-                    { id: 'C1', label: 'C1 Advanced' },
+                    ...LEVELS.map((lvl) => ({ id: lvl.id, label: `${lvl.id} ${lvl.short}` })),
                   ] as { id: 'ALL' | CEFRLevel; label: string }[]
                 ).map((tab) => {
                   const on = levelFilter === tab.id;
@@ -2630,13 +2625,7 @@ export default function App() {
               </div>
 
               {/* Level groups: one .card per level with .ls-gh header + row list */}
-              {(
-                [
-                  { level: 'B1' as CEFRLevel, name: 'Foundation track', tag: 't-sage', color: '#2D6A4F' },
-                  { level: 'B2' as CEFRLevel, name: 'Workplace track', tag: 't-ochre', color: '#B07D2E' },
-                  { level: 'C1' as CEFRLevel, name: 'Advanced track', tag: 't-crim', color: '#9E2A2B' },
-                ]
-              )
+              {LEVELS.map((lvl) => ({ ...lvl, level: lvl.id }))
                 .filter((grp) => levelFilter === 'ALL' || levelFilter === grp.level)
                 .map((grp) => {
                   const groupLessons = CORE_SYLLABUS.filter(
@@ -2645,14 +2634,32 @@ export default function App() {
                   if (groupLessons.length === 0) return null;
                   const groupDone = groupLessons.filter((l) => progress.completedUnitIds.includes(l.id)).length;
                   const groupPct = Math.round((groupDone / groupLessons.length) * 100);
+                  // Only the learner's own part starts open; a search or a level tab opens its results
+                  const isPartOpen =
+                    openParts[grp.level] ??
+                    (levelFilter !== 'ALL' ||
+                      lessonTopicSearch.trim().length > 0 ||
+                      grp.level === recommendedLecture.level);
 
                   return (
                     <section key={grp.level} className="card !p-0 overflow-hidden" aria-labelledby={`ls-g-${grp.level}`}>
-                      <div className="flex items-center gap-2 md:gap-2.5 px-3.5 md:px-5 py-3 md:py-3.5 bg-[#F6F2EA] dark:bg-[#141210] border-b border-[#EAE4D8] dark:border-[#2E2924]">
+                      <button
+                        type="button"
+                        aria-expanded={isPartOpen}
+                        onClick={() => setOpenParts((prev) => ({ ...prev, [grp.level]: !isPartOpen }))}
+                        className={`w-full flex items-center gap-2 md:gap-2.5 px-3.5 md:px-5 py-3 md:py-3.5 text-left bg-[#F6F2EA] dark:bg-[#141210] ${
+                          isPartOpen ? 'border-b border-[#EAE4D8] dark:border-[#2E2924]' : ''
+                        }`}
+                      >
                         <span className={`tag ${grp.tag}`}>{grp.level}</span>
-                        <h2 id={`ls-g-${grp.level}`} className="serif m-0 text-base md:text-lg whitespace-nowrap text-[#1C1917] dark:text-[#F5F2EB]">
-                          {grp.name}
-                        </h2>
+                        <span className="min-w-0">
+                          <h2 id={`ls-g-${grp.level}`} className="serif m-0 text-base md:text-lg leading-tight text-[#1C1917] dark:text-[#F5F2EB]">
+                            {grp.name}
+                          </h2>
+                          <span className="muted block text-[11px] md:text-xs mt-0.5">
+                            Part {grp.part} · lessons {grp.first}–{grp.last}
+                          </span>
+                        </span>
                         <span className="flex-1 flex items-center gap-2 justify-end min-w-[70px] max-w-[110px] md:max-w-[220px] ml-auto">
                           <span className="track flex-1 !h-[5px]">
                             <span className="fill" style={{ width: `${groupPct}%`, background: grp.color }} />
@@ -2660,10 +2667,11 @@ export default function App() {
                           <span className="text-xs font-bold text-[#3D342B] dark:text-[#D6CFC4] whitespace-nowrap">
                             {groupDone}/{groupLessons.length}
                           </span>
+                          <ChevronDown className={`w-[18px] h-[18px] muted shrink-0 transition-transform ${isPartOpen ? 'rotate-180' : ''}`} />
                         </span>
-                      </div>
+                      </button>
                       <div className="px-3.5 md:px-5">
-                        {groupLessons.map((lesson, rowIdx) => {
+                        {(isPartOpen ? groupLessons : []).map((lesson, rowIdx) => {
                             const syllabusIdx = CORE_SYLLABUS.findIndex(
                               (item) => item.id === lesson.id
                             );
@@ -2672,13 +2680,7 @@ export default function App() {
                             const isCompleted = progress.completedUnitIds.includes(lesson.id);
                             const stepsDone =
                               progress.completedStepsByLecture?.[lesson.id]?.length || 0;
-                            const isUnlocked =
-                              syllabusIdx === 0 ||
-                              isCompleted ||
-                              stepsDone > 0 ||
-                              (prevLesson
-                                ? progress.completedUnitIds.includes(prevLesson.id)
-                                : true);
+                            const isUnlocked = isLessonOpen(lesson, CORE_SYLLABUS, progress);
                             const isInProgress = !isCompleted && stepsDone > 0;
                             const isReadyToStart = !isCompleted && stepsDone === 0 && isUnlocked;
 
@@ -2790,14 +2792,21 @@ export default function App() {
                               {/* .lx expanded panel */}
                               {isPreviewExpanded && state !== 'lock' && (
                                 <div className="md:ml-[62px] flex flex-col gap-3.5 pb-5 animate-fade-up">
-                                  <p className="np muted m-0 text-sm">{lesson.nepaliTitle || lesson.subtitle}</p>
+                                  <div>
+                                    <p className="np muted m-0 text-sm">{lesson.nepaliTitle || lesson.subtitle}</p>
+                                    {lesson.canDo && (
+                                      <p className="m-0 mt-1 text-[13px] text-[#3D342B] dark:text-[#D6CFC4]">
+                                        After this lesson you can {lesson.canDo}
+                                      </p>
+                                    )}
+                                  </div>
                                   <div className="steps5 !grid-cols-2 md:!grid-cols-5 !grid-flow-row !overflow-visible">
                                     {[
-                                      { step: 0 as ModuleStep, label: '01 · Vocabulary' },
-                                      { step: 1 as ModuleStep, label: '02 · Pronunciation' },
-                                      { step: 2 as ModuleStep, label: '03 · Spelling' },
-                                      { step: 3 as ModuleStep, label: '04 · Grammar' },
-                                      { step: 4 as ModuleStep, label: '05 · Dialogue' },
+                                      { step: 0 as ModuleStep, label: `${lesson.lectureNumber}.1 · Vocab` },
+                                      { step: 1 as ModuleStep, label: `${lesson.lectureNumber}.2 · Speak` },
+                                      { step: 2 as ModuleStep, label: `${lesson.lectureNumber}.3 · Spell` },
+                                      { step: 3 as ModuleStep, label: `${lesson.lectureNumber}.4 · Grammar` },
+                                      { step: 4 as ModuleStep, label: `${lesson.lectureNumber}.5 · Dialogue` },
                                     ].map((st) => {
                                       const stDone = isCompleted || doneStepSet.has(st.step);
                                       const stCur = state === 'cur' && st.step === stepsDone;
@@ -2950,11 +2959,7 @@ export default function App() {
                     <Compass className="w-4 h-4" />
                     <span>
                       {progress.currentLevel || 'B1'} ·{' '}
-                      {progress.currentLevel === 'C1'
-                        ? 'Advanced'
-                        : progress.currentLevel === 'B2'
-                        ? 'Workplace'
-                        : 'Foundation'}
+                      {levelInfo(progress.currentLevel).short}
                       <span className="hidden md:inline"> track</span>
                     </span>
                   </button>
@@ -3128,11 +3133,7 @@ export default function App() {
 
                         {/* Track shortcuts (B1 / B2 / C1) styled as artifact chips with a .track bar */}
                         <div className="relative mt-3 flex gap-2 overflow-x-auto no-scrollbar -mx-1 px-1 md:mx-0 md:px-0">
-                          {[
-                            { id: 'B1' as const, label: 'B1 Foundation', done: courseStats.b1Done, total: courseStats.b1Total, color: '#2D6A4F' },
-                            { id: 'B2' as const, label: 'B2 Workplace', done: courseStats.b2Done, total: courseStats.b2Total, color: '#B07D2E' },
-                            { id: 'C1' as const, label: 'C1 Advanced', done: courseStats.c1Done, total: courseStats.c1Total, color: '#9E2A2B' },
-                          ].map((trk) => {
+                          {homeTracks.map((trk) => {
                             const pct = trk.total > 0 ? Math.round((trk.done / trk.total) * 100) : 0;
                             return (
                               <button
@@ -4165,6 +4166,13 @@ export default function App() {
               badge: 0,
             },
             {
+              id: 'phonetics' as const,
+              label: 'Sounds',
+              icon: AudioLines,
+              active: activeTab === 'phonetics' && !activeLectureId,
+              badge: 0,
+            },
+            {
               id: 'dictionary' as const,
               label: 'Lexicon',
               icon: BookMarked,
@@ -4229,7 +4237,7 @@ export default function App() {
       <AILessonModal
         isOpen={isAIModalOpen}
         isOnline={isOnline}
-        nextLectureNumber={allLectures.length + 1}
+        nextLectureNumber={LAST_COURSE_LESSON + 1 + progress.customLectures.length}
         defaultLevel={progress.selectedLevel}
         languageMode={languageMode}
         onClose={() => setIsAIModalOpen(false)}

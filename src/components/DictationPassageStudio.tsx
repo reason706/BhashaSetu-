@@ -256,7 +256,7 @@ export const DictationPassageStudio: React.FC<DictationPassageStudioProps> = ({
         .forEach((missed) => {
           onRecordMistake({
             lectureId: 'dictation-studio',
-            lectureNumber: activePassage.level === 'B1' ? 1 : activePassage.level === 'B2' ? 4 : 6,
+            lectureNumber: activePassage.level === 'B1' ? 42 : activePassage.level === 'B2' ? 55 : 69,
             category: 'dictation',
             sourceType: 'dictation',
             prompt: `Dictation Silent-Letter Target: "${missed.expectedRaw.replace(/[.,!?;:]/g, '')}" (${missed.silentMeta?.ipa || ''})`,

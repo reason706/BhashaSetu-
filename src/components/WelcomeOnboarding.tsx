@@ -1,3 +1,4 @@
+import { LEVELS } from '../data/course/levels';
 import React, { useState } from 'react';
 import {
   ArrowRight,
@@ -11,6 +12,9 @@ import {
   Mountain,
   Play,
   Users,
+  BookOpen,
+  MessageSquare,
+  Sprout,
 } from 'lucide-react';
 import { CEFRLevel, LanguageMode } from '../types/curriculum';
 import { useModalBehavior } from '../hooks/useModalBehavior';
@@ -42,11 +46,12 @@ const LEVEL_OPTIONS: {
   name: string;
   desc: string;
   Icon: React.ComponentType<{ className?: string }>;
-}[] = [
-  { id: 'B1', name: 'Foundation', desc: 'I can handle everyday conversations', Icon: Compass },
-  { id: 'B2', name: 'Workplace', desc: 'I use English at work or college', Icon: Users },
-  { id: 'C1', name: 'Advanced', desc: 'I want academic and executive English', Icon: Mountain },
-];
+}[] = LEVELS.map((lvl, i) => ({
+  id: lvl.id,
+  name: lvl.short,
+  desc: lvl.can,
+  Icon: [Sprout, BookOpen, MessageSquare, Compass, Users, Mountain][i],
+}));
 
 const GOAL_OPTIONS = [
   { minutes: 10, name: 'Light', desc: 'A quick daily habit' },
@@ -204,7 +209,7 @@ export function WelcomeOnboarding({
             <div>
               <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#9E2A2B] dark:text-[#F87171]">Step 1 of 3</span>
               <h1 id="welcome-title" className="font-serif text-[1.75rem] mt-1.5 mb-1 text-[#1C1917] dark:text-[#F5F2EB]">
-                Where are you now?
+                How much English do you know?
               </h1>
               <p className="text-sm text-[#6E685F] dark:text-[#A8A29E]">You can change this any time in Settings.</p>
             </div>

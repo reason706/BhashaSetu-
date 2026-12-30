@@ -1,10 +1,10 @@
 import type {
-  CEFRLevel,
   GrammaticalRole,
   LectureUnit,
   SyntaxComparisonItem,
   WordSegment,
 } from '../../types/curriculum';
+import { levelForLesson, levelInfo } from './levels';
 
 /**
  * Compact lesson format. Every field is plain text so a lesson can be read and
@@ -112,27 +112,9 @@ function parseComparison(raw: string, id: string): SyntaxComparisonItem {
   };
 }
 
-function levelFor(n: number): CEFRLevel {
-  if (n <= 16) return 'Pre-A1';
-  if (n <= 29) return 'A1';
-  if (n <= 41) return 'A2';
-  if (n <= 54) return 'B1';
-  if (n <= 66) return 'B2';
-  return 'C1';
-}
-
-export const PART_NAMES: Record<CEFRLevel, { name: string; np: string }> = {
-  'Pre-A1': { name: 'First sounds, first words', np: 'पहिलो ध्वनि, पहिलो शब्द' },
-  A1: { name: 'First English', np: 'पहिलो अंग्रेजी' },
-  A2: { name: 'Everyday English', np: 'दैनिक अंग्रेजी' },
-  B1: { name: 'Independent English', np: 'आत्मनिर्भर अंग्रेजी' },
-  B2: { name: 'Workplace', np: 'कार्यस्थल' },
-  C1: { name: 'Advanced', np: 'उच्च' },
-};
-
 export function buildLesson(seed: LessonSeed): LectureUnit {
   const key = `c${seed.n}`;
-  const level = levelFor(seed.n);
+  const level = levelForLesson(seed.n);
 
   const vocabulary = rows(seed.w).map((row, i) => {
     const [rawWord, ipa, pos, np, en, ne] = cells(row);
@@ -200,7 +182,7 @@ export function buildLesson(seed: LessonSeed): LectureUnit {
     subtitle: `After this lesson you can ${seed.can}`,
     canDo: seed.can,
     level,
-    category: PART_NAMES[level].name,
+    category: levelInfo(level).name,
     estimatedMinutes: seed.review ? 20 : level === 'Pre-A1' ? 12 : 15,
     isReview: seed.review,
     phoneticsUnit: seed.unit,

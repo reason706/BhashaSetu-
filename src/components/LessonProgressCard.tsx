@@ -1,3 +1,4 @@
+import { LEVELS } from '../data/course/levels';
 import React, { useMemo } from 'react';
 import {
   Check,
@@ -46,7 +47,7 @@ export const LessonProgressCard: React.FC<LessonProgressCardProps> = ({
   onOpenLecture,
 }) => {
   const analytics = useMemo(() => {
-    const coreLectures = lectures.filter((l) => l.lectureNumber <= 12);
+    const coreLectures = lectures.filter((l) => !l.isCustomAI);
     const totalLessons = coreLectures.length;
     const totalSteps = totalLessons * 5;
 
@@ -67,32 +68,31 @@ export const LessonProgressCard: React.FC<LessonProgressCardProps> = ({
       barColor: string;
       pillClass: string;
       borderActiveClass: string;
-    }[] = [
-      {
-        level: 'B1',
-        title: 'B1 Foundation',
-        subtitle: 'Everyday confidence · L01–L04',
-        barColor: 'bg-[#2E6F4E]',
-        pillClass: 'bg-[#DCECE2] dark:bg-emerald-950/60 text-[#1F5C3D] dark:text-emerald-300',
-        borderActiveClass: 'border-[#2E6F4E] ring-1 ring-[#2E6F4E]/25',
-      },
-      {
-        level: 'B2',
-        title: 'B2 Workplace',
-        subtitle: 'Professional clarity · L05–L08',
-        barColor: 'bg-[#284B7A]',
-        pillClass: 'bg-[#DCE6F2] dark:bg-sky-950/60 text-[#284B7A] dark:text-sky-300',
-        borderActiveClass: 'border-[#284B7A] ring-1 ring-[#284B7A]/25',
-      },
-      {
-        level: 'C1',
-        title: 'C1 Advanced',
-        subtitle: 'Executive & academic · L09–L12',
-        barColor: 'bg-[#9E2A2B]',
-        pillClass: 'bg-[#F6E3DF] dark:bg-red-950/60 text-[#9E2A2B] dark:text-red-300',
-        borderActiveClass: 'border-[#9E2A2B] ring-1 ring-[#9E2A2B]/25',
-      },
-    ];
+    }[] = LEVELS.map((lvl) => {
+      const look = {
+        't-sage': {
+          barColor: 'bg-[#2D6A4F]',
+          pillClass: 'bg-[#DCECE2] dark:bg-emerald-950/60 text-[#1F5C3D] dark:text-emerald-300',
+          borderActiveClass: 'border-[#2D6A4F] ring-1 ring-[#2D6A4F]/25',
+        },
+        't-ochre': {
+          barColor: 'bg-[#B07D2E]',
+          pillClass: 'bg-[#F5EBD6] dark:bg-amber-950/60 text-[#6B4D1E] dark:text-amber-300',
+          borderActiveClass: 'border-[#B07D2E] ring-1 ring-[#B07D2E]/25',
+        },
+        't-crim': {
+          barColor: 'bg-[#9E2A2B]',
+          pillClass: 'bg-[#F6E3DF] dark:bg-red-950/60 text-[#9E2A2B] dark:text-red-300',
+          borderActiveClass: 'border-[#9E2A2B] ring-1 ring-[#9E2A2B]/25',
+        },
+      }[lvl.tag as 't-sage' | 't-ochre' | 't-crim'];
+      return {
+        level: lvl.id,
+        title: `${lvl.id} ${lvl.short}`,
+        subtitle: `${lvl.name} · ${lvl.first}–${lvl.last}`,
+        ...look,
+      };
+    });
 
     const tracks = trackConfigs.map((cfg) => {
       const trackUnits = coreLectures.filter((l) => l.level === cfg.level);

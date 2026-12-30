@@ -1,3 +1,5 @@
+import type { CEFRLevel } from '../types/curriculum';
+import { LEVELS, LEVEL_IDS } from '../data/course/levels';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   Search,
@@ -91,9 +93,7 @@ type FilterMode =
   | 'mistakes-pool'
   | 'mastered'
   | 'silent'
-  | 'B1'
-  | 'B2'
-  | 'C1';
+  | CEFRLevel;
 type ViewMode = 'list' | 'table' | 'flashcards' | 'match' | 'dictation' | 'quiz' | 'mistakes';
 type SilentPatternFilter =
   | 'ALL'
@@ -276,7 +276,7 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
   const isFullNepali = languageMode === 'full-nepali';
   const showMeaningsByDefault = languageMode !== 'english-only';
 
-  // Load the 10,400+ vocabulary lexicon distributed across all 12 lectures
+  // Load the 10,400+ vocabulary lexicon distributed across the course
   const allWords: EnrichedLexiconItem[] = useMemo(() => {
     return getMassiveLexicon(lectures);
   }, [lectures]);
@@ -355,7 +355,7 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
         if (!isMast) return false;
       }
       if (filterMode === 'silent' && !w.segments?.some((s) => s.silent)) return false;
-      if ((filterMode === 'B1' || filterMode === 'B2' || filterMode === 'C1') && w.level !== filterMode) {
+      if (LEVEL_IDS.includes(filterMode as CEFRLevel) && w.level !== filterMode) {
         return false;
       }
 
@@ -608,8 +608,8 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
         nepaliExampleTranslation: item.nepaliSentence,
         silentLettersSummary: `NAATI ${item.domainLabel}`,
         segments: [{ text: item.english, silent: false }],
-        lectureId: lectures[0]?.id || 'lecture-1-silent-consonants',
-        lectureNumber: 1,
+        lectureId: 'lecture-1-silent-consonants',
+        lectureNumber: 42,
         lectureTitle: item.domainLabel,
         category: item.domainLabel,
         level: 'B2',
@@ -1128,15 +1128,13 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
 
   const isSecondaryFilterActive =
     filterMode === 'mastered' ||
-    filterMode === 'B1' ||
-    filterMode === 'B2' ||
-    filterMode === 'C1' ||
+    LEVEL_IDS.includes(filterMode as CEFRLevel) ||
     silentPatternFilter !== 'ALL';
 
   const activeSecondaryFilterLabel = useMemo(() => {
     const parts: string[] = [];
     if (filterMode === 'mastered') parts.push(`Mastered (${masteredWordIds.length})`);
-    if (filterMode === 'B1' || filterMode === 'B2' || filterMode === 'C1') {
+    if (LEVEL_IDS.includes(filterMode as CEFRLevel)) {
       parts.push(`Level ${filterMode}`);
     }
     if (silentPatternFilter !== 'ALL') {
@@ -1549,9 +1547,7 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
                         {(
                           [
                             { id: 'mastered', label: `Mastered (${masteredWordIds.length})` },
-                            { id: 'B1', label: 'Level B1 · Foundation' },
-                            { id: 'B2', label: 'Level B2 · Workplace' },
-                            { id: 'C1', label: 'Level C1 · Advanced' },
+                            ...LEVELS.map((lvl) => ({ id: lvl.id, label: `Level ${lvl.id} · ${lvl.short}` })),
                           ] as { id: FilterMode; label: string }[]
                         ).map((opt) => {
                           const active = filterMode === opt.id;

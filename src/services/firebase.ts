@@ -1,3 +1,5 @@
+import { LEVEL_IDS, levelIndex, lecturesOpenBefore } from '../data/course/levels';
+import { mergePhonetics } from './phoneticsProgress';
 import { initializeApp } from 'firebase/app';
 import {
   getAuth,
@@ -136,10 +138,12 @@ function buildValidatedPayload(user: User, progress: UserProgressState) {
     )
       .trim()
       .slice(0, 100) || 'Learner';
-  const validLevels: CEFRLevel[] = ['B1', 'B2', 'C1'];
-  const safeLevel: CEFRLevel = validLevels.includes(progress.selectedLevel)
+  const realLevel: CEFRLevel = LEVEL_IDS.includes(progress.selectedLevel)
     ? progress.selectedLevel
     : 'B1';
+  // firestore.rules only accepts B1, B2 and C1 in the top-level field, so beginners are
+  // written as B1 there. The learner's real level travels in progressSnapshot.
+  const safeLevel: CEFRLevel = levelIndex(realLevel) < levelIndex('B1') ? 'B1' : realLevel;
   const safeDailyGoal = Math.min(120, Math.max(1, Number(progress.dailyGoalMinutes) || 15));
   const safeStreak = Math.min(10000, Math.max(0, Number(progress.currentStreakDays) || 0));
   const safeShields = Math.min(100, Math.max(0, Number(progress.streakFreezeShields ?? 1)));
@@ -152,14 +156,14 @@ function buildValidatedPayload(user: User, progress: UserProgressState) {
 
   const voiceCalibration = speechService.getDialogueCalibration();
 
-  // Bounded map (33 keys <= 35 keys limit in firestore.rules) containing all user data & Google account metadata
+  // Bounded map (35 keys <= 35 keys limit in firestore.rules) containing all user data & Google account metadata
   const progressSnapshot: Record<string, unknown> = stripUndefinedDeep({
     userName: safeDisplayName,
     dailyReminderEnabled: progress.dailyReminderEnabled !== false,
     userEmail: user.email || null,
     userPhotoURL: user.photoURL || null,
     voiceCalibration,
-    selectedLevel: safeLevel,
+    selectedLevel: realLevel,
     dailyGoalMinutes: safeDailyGoal,
     onboardingComplete: Boolean(progress.onboardingComplete),
     currentStreakDays: safeStreak,
@@ -187,6 +191,8 @@ function buildValidatedPayload(user: User, progress: UserProgressState) {
     rolePlayCompletedIds: (progress.rolePlayCompletedIds || []).slice(0, 50),
     examHistory: (progress.examHistory || []).slice(0, 15),
     studyActivityByDate: progress.studyActivityByDate || {},
+    keepOpenLectureIds: (progress.keepOpenLectureIds || []).slice(0, 20),
+    phonetics: progress.phonetics || null,
   });
 
   return {
@@ -414,6 +420,13 @@ export async function pullAndMergeCloudProgress(
       ...(localState.moduleScores || {}),
     },
     studyActivityByDate: mergedActivity,
+    keepOpenLectureIds: Array.from(
+      new Set([
+        ...(localState.keepOpenLectureIds || []),
+        ...(cloudSnap.keepOpenLectureIds ?? lecturesOpenBefore(cloudSnap)),
+      ])
+    ),
+    phonetics: mergePhonetics(localState.phonetics, cloudSnap.phonetics),
     lastSyncedAt: new Date().toISOString(),
     pendingSyncQueue: [],
   };

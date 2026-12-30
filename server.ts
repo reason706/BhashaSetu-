@@ -3,7 +3,7 @@ import { createServer as createViteServer } from 'vite';
 import path from 'path';
 import { GoogleGenAI, Type } from '@google/genai';
 
-const VALID_CEFR_LEVELS = new Set(['B1', 'B2', 'C1']);
+const VALID_CEFR_LEVELS = new Set(['PRE-A1', 'A1', 'A2', 'B1', 'B2', 'C1']);
 const AI_MODEL = 'gemini-3.8-flash';
 
 // Sliding-window rate limiter per IP + optional client UID (Phase 5 & 6 Audit Hardening)
@@ -55,9 +55,10 @@ function sanitizeInputText(input: unknown, maxLength: number): string {
     .slice(0, maxLength);
 }
 
-function normalizeCEFRLevel(level: unknown): 'B1' | 'B2' | 'C1' {
+function normalizeCEFRLevel(level: unknown): 'Pre-A1' | 'A1' | 'A2' | 'B1' | 'B2' | 'C1' {
   if (typeof level === 'string' && VALID_CEFR_LEVELS.has(level.toUpperCase())) {
-    return level.toUpperCase() as 'B1' | 'B2' | 'C1';
+    const upper = level.toUpperCase();
+    return (upper === 'PRE-A1' ? 'Pre-A1' : upper) as 'Pre-A1' | 'A1' | 'A2' | 'B1' | 'B2' | 'C1';
   }
   return 'B1';
 }

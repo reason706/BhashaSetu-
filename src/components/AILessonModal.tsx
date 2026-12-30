@@ -1,3 +1,4 @@
+import { LEVELS } from '../data/course/levels';
 import React, { useState } from 'react';
 import { X, Loader2, Wand2, AlertCircle } from 'lucide-react';
 import { CEFRLevel, LectureUnit, LanguageMode } from '../types/curriculum';
@@ -192,9 +193,7 @@ export const AILessonModal: React.FC<AILessonModalProps> = ({
             <div className="grid grid-cols-3 gap-2">
               {(
                 [
-                  { id: 'B1', title: 'B1 Lower-Int', sub: 'Foundation' },
-                  { id: 'B2', title: 'B2 Upper-Int', sub: 'Workplace' },
-                  { id: 'C1', title: 'C1 Advanced', sub: 'Professional' },
+                  ...LEVELS.map((lvl) => ({ id: lvl.id, title: lvl.id, sub: lvl.short })),
                 ] as { id: CEFRLevel; title: string; sub: string }[]
               ).map((lvl) => (
                 <button

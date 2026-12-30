@@ -1,3 +1,4 @@
+import { levelForLesson } from './course/levels';
 import {
   LectureDialogue,
   LectureUnit,
@@ -3405,19 +3406,20 @@ function buildFallbackDialogueForLecture(lec: LectureUnit): LectureDialogue {
   };
 }
 
+/** Where each original lecture sits in the 74-lesson course (docs/course-book) */
 export const ORIGINAL_TO_SEQUENTIAL_LECTURE_NUMBER: Record<number, number> = {
-  1: 1,
-  2: 2,
-  7: 3,
-  8: 4,
-  3: 5,
-  4: 6,
-  9: 7,
-  10: 8,
-  5: 9,
-  6: 10,
-  11: 11,
-  12: 12,
+  1: 42,
+  2: 44,
+  8: 46,
+  7: 48,
+  3: 55,
+  4: 56,
+  9: 58,
+  10: 59,
+  5: 60,
+  6: 61,
+  11: 62,
+  12: 69,
 };
 
 export function enrichSyllabusWithEnhancements(lectures: LectureUnit[]): LectureUnit[] {
@@ -3428,11 +3430,7 @@ export function enrichSyllabusWithEnhancements(lectures: LectureUnit[]): Lecture
       ? ORIGINAL_TO_SEQUENTIAL_LECTURE_NUMBER[origNum] ?? origNum
       : origNum;
     const sequentialLevel = isCore
-      ? sequentialNumber <= 4
-        ? 'B1'
-        : sequentialNumber <= 8
-        ? 'B2'
-        : 'C1'
+      ? levelForLesson(sequentialNumber)
       : lec.level;
 
     const extraSeeds = EXTRA_DEEP_WORDS_BY_LECTURE[origNum] || [];

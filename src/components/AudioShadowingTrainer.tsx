@@ -1,3 +1,5 @@
+import type { CEFRLevel } from '../types/curriculum';
+import { levelForLesson } from '../data/course/levels';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   Mic,
@@ -22,7 +24,7 @@ import { speechService } from '../services/speech';
 
 export interface ShadowingSentenceItem {
   id: string;
-  level: 'B1' | 'B2' | 'C1';
+  level: CEFRLevel;
   category: string;
   english: string;
   ipa: string;
@@ -408,7 +410,7 @@ function buildLectureShadowItem(
 
   return {
     id: `lec-${lectureNum}-${lineIdx}`,
-    level: lectureNum <= 4 ? 'B1' : lectureNum <= 8 ? 'B2' : 'C1',
+    level: levelForLesson(lectureNum),
     category: `Lecture ${String(lectureNum).padStart(2, '0')} Dialogue · ${speaker}`,
     english,
     ipa: words.map((w) => (w.isStressed ? w.word.toUpperCase() : w.word.toLowerCase())).join(' '),
