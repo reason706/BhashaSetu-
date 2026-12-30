@@ -261,7 +261,7 @@ export function PhoneticsView({ progress = EMPTY_PHONETICS, showNepali, initialU
                   ['shadowing', Volume2, 'Shadowing', 'Listen and repeat, hands free'],
                   ['detective', Search, 'Silent-letter detective', 'Find the letters nobody says'],
                   ['minimal-pairs', Ear, 'Minimal pair lab', 'Four hard pairs, in depth'],
-                  ['articulation-guide', Mic, 'Mouth and tongue guide', 'Five hard sounds, step by step'],
+                  ['articulation-guide', Mic, 'Mouth and tongue guide', 'All 44 sounds, step by step'],
                 ] as [ArenaToolTab, typeof Ear, string, string][]
               ).map(([tool, Icon, title, text]) => (
                 <button key={tool} type="button" onClick={() => onOpenTool(tool)} className="card hov !p-3.5 flex items-center gap-3 text-left">

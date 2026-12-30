@@ -405,3 +405,13 @@ Previous files are in `backup/pre-polish-2026-12-30/`.
 
 New file: `src/components/learn/CardDeck.tsx`. Previous files are in `backup/pre-tools-2026-12-30/`.
 Left alone: questions, answers, timers, scoring, voice checks, recording and mistake saving.
+
+## Mouth and tongue guide: all 44 sounds
+
+- Covers all 44 sounds (it had 5), in five groups. "Hard for Nepali speakers" comes first.
+- Each sound has a lip picture, a side picture with labels, three steps, a Nepali tip and practice words with normal, slow and microphone buttons.
+- "Compare with" shows the sound it is often mixed up with, and plays word pairs.
+- The five old sounds keep their practice words, spelling notes and Nepali text. The old single diagram is replaced by the drawings used in Phonetics.
+- If the microphone fails, the learner sees a message. Before, nothing happened.
+
+New file: `src/data/phonetics/mouthSteps.ts`. Previous files are in `backup/pre-mouth-guide-2026-12-30/`.

@@ -2661,7 +2661,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
     {
       id: 'articulation-guide',
       title: 'IPA mouth & tongue guide',
-      description: 'Visual articulation guide for tricky English sounds.',
+      description: 'See and practise the mouth for all 44 sounds.',
       category: 'speaking',
       icon: <Activity className="w-4 h-4" />,
       quickRound: {

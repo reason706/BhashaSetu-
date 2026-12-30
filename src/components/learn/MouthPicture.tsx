@@ -99,7 +99,7 @@ function Lips({ s }: { s: Shape }) {
   );
 }
 
-function Side({ s, voiced, nasal }: { s: Shape; voiced: boolean; nasal: boolean }) {
+function Side({ s, voiced, nasal, labels }: { s: Shape; voiced: boolean; nasal: boolean; labels?: boolean }) {
   const [tx, ty] = s.tip;
   const [bx, by] = s.back;
   const closed = s.front === 'closed';
@@ -148,11 +148,21 @@ function Side({ s, voiced, nasal }: { s: Shape; voiced: boolean; nasal: boolean 
       {s.spot && (
         <circle cx={s.spot[0]} cy={s.spot[1]} r="8" fill="none" stroke="#9E2A2B" strokeWidth="3" className="dark:stroke-[#F87171]" />
       )}
+      {labels && (
+        <g fontSize="8.5" fontWeight="700" className="fill-[#6B4A32] dark:fill-[#D6C3AE]">
+          <text x="76" y="40">roof of the mouth</text>
+          <path d="M106 43 L106 55" className="stroke-[#6B4A32] dark:stroke-[#D6C3AE]" strokeWidth="1" />
+          <text x="96" y="109" fill="#5A2222" className="fill-[#5A2222]">tongue</text>
+          <text x="58" y="147">throat</text>
+          <path d="M86 144 L134 140" className="stroke-[#6B4A32] dark:stroke-[#D6C3AE]" strokeWidth="1" />
+          <text x="2" y="72">lips</text>
+        </g>
+      )}
     </svg>
   );
 }
 
-export function MouthPicture({ symbol }: { symbol: string }) {
+export function MouthPicture({ symbol, labels }: { symbol: string; labels?: boolean }) {
   const sound = soundBySymbol.get(symbol);
   if (!sound) return null;
   const glide = GLIDES[symbol];
@@ -163,7 +173,7 @@ export function MouthPicture({ symbol }: { symbol: string }) {
       <div
         role="img"
         aria-label={`Mouth for /${symbol}/: ${sound.how}`}
-        className="grid grid-cols-2 gap-2.5"
+        className={`grid gap-2.5 ${labels && !glide ? 'grid-cols-[2fr_3fr]' : 'grid-cols-2'}`}
       >
         {glide
           ? parts.map((s, i) => (
@@ -180,7 +190,7 @@ export function MouthPicture({ symbol }: { symbol: string }) {
                 <div className="muted text-center text-[11px] font-bold">Lips</div>
               </div>
               <div className="rounded-2xl bg-[#FAF7F2] dark:bg-[#141210] border border-[#EAE4D8] dark:border-[#2E2924] p-2 flex flex-col justify-between">
-                <Side s={parts[0]} voiced={sound.voiced} nasal={nasal} />
+                <Side s={parts[0]} voiced={sound.voiced} nasal={nasal} labels={labels} />
                 <div className="muted text-center text-[11px] font-bold">Tongue, from the side</div>
               </div>
             </>
