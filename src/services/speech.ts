@@ -25,6 +25,9 @@ const DEFAULT_DIALOGUE_CALIBRATION: DialogueCalibrationSettings = {
   turnPauseMs: 380,
 };
 
+export type Accent = 'en-GB' | 'en-US';
+const ACCENT_STORAGE_KEY = 'bhashasetu_accent';
+
 const DIALOGUE_CALIBRATION_STORAGE_KEY = 'bhashasetu_dialogue_calibration_v1';
 
 class SpeechService {
@@ -113,6 +116,26 @@ class SpeechService {
     return this.voices.filter((v) => v.lang.toLowerCase().startsWith('en'));
   }
 
+  /** The course teaches British sounds, so that is the default. Saved on this device. */
+  private accent: Accent =
+    typeof window !== 'undefined' && window.localStorage.getItem(ACCENT_STORAGE_KEY) === 'en-US' ? 'en-US' : 'en-GB';
+
+  public getAccent(): Accent {
+    return this.accent;
+  }
+
+  public setAccent(accent: Accent): void {
+    this.accent = accent;
+    if (typeof window !== 'undefined') window.localStorage.setItem(ACCENT_STORAGE_KEY, accent);
+    // A voice picked by hand would hide the new accent
+    this.setPreferredVoiceURI(null);
+  }
+
+  /** False when this device has no voice for the chosen accent */
+  public hasAccentVoice(accent: Accent = this.accent): boolean {
+    return this.getAvailableEnglishVoices().some((v) => v.lang.replace('_', '-') === accent);
+  }
+
   public getPreferredVoiceURI(): string | null {
     return this.preferredVoiceURI;
   }
@@ -153,7 +176,10 @@ class SpeechService {
       }
     }
 
+    const accentVoices = englishVoices.filter((v) => v.lang.replace('_', '-') === this.accent);
     const primaryVoice =
+      accentVoices.find((v) => /Natural|Google|Daniel|Samantha|Alex/.test(v.name)) ||
+      accentVoices[0] ||
       englishVoices.find(
         (v) =>
           (v.lang === 'en-US' || v.lang === 'en-GB') &&
@@ -172,6 +198,7 @@ class SpeechService {
 
     if (speakerIndex === 1 && englishVoices.length > 1) {
       const partnerVoice =
+        accentVoices.find((v) => v.voiceURI !== primaryVoice.voiceURI) ||
         englishVoices.find(
           (v) =>
             v.voiceURI !== primaryVoice.voiceURI &&
@@ -393,7 +420,7 @@ class SpeechService {
     if (voice) {
       utterance.voice = voice;
     }
-    utterance.lang = voice?.lang || 'en-US';
+    utterance.lang = voice?.lang || this.accent;
 
     const baseRate = opts?.useDialogueCalibrationRate
       ? calibration.dialogueRate
@@ -509,7 +536,7 @@ class SpeechService {
       }
 
       const recognition = new RecognitionConstructor();
-      recognition.lang = 'en-US';
+      recognition.lang = this.accent;
       recognition.interimResults = false;
       recognition.maxAlternatives = 3;
 

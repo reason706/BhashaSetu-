@@ -251,7 +251,7 @@ export const AIRoleplayModal: React.FC<AIRoleplayModalProps> = ({
     try {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const recognition = new (SpeechRec as any)();
-      recognition.lang = 'en-US';
+      recognition.lang = speechService.getAccent();
       recognition.interimResults = false;
       recognition.maxAlternatives = 1;
       setIsListeningMic(true);

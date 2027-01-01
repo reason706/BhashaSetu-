@@ -278,7 +278,7 @@ export function WelcomeOnboarding({
               </span>
               <span className="flex-1 min-w-0">
                 <strong className="block text-sm text-[#1C1917] dark:text-[#F5F2EB]">Daily reminder</strong>
-                <span className="block text-xs text-[#6E685F] dark:text-[#A8A29E]">A gentle nudge to practise</span>
+                <span className="block text-xs text-[#6E685F] dark:text-[#A8A29E]">Set the time later in Settings</span>
               </span>
               <span
                 aria-hidden="true"

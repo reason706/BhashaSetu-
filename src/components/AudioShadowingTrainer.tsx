@@ -868,7 +868,7 @@ export const AudioShadowingTrainer: React.FC<AudioShadowingTrainerProps> = ({
       if (SpeechRec) {
         try {
           const rec = new SpeechRec();
-          rec.lang = 'en-US';
+          rec.lang = speechService.getAccent();
           rec.continuous = true;
           rec.interimResults = true;
           // eslint-disable-next-line @typescript-eslint/no-explicit-any

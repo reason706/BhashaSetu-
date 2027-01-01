@@ -413,6 +413,9 @@ export function toggleMasteredWord(
   return nextState;
 }
 
+/** Known words wait twice as long after each right answer, up to 60 days, so reviews do not pile up */
+const growingWait = (firstHours: number, streak: number) => Math.min(60 * 24, firstHours * 2 ** Math.min(10, streak - 3));
+
 export function updateWordSRS(
   state: UserProgressState,
   wordId: string,
@@ -444,7 +447,7 @@ export function updateWordSRS(
     streak = prevStreak + 1;
     if (streak >= 3) {
       stage = 'mastered';
-      hoursUntilNext = 72; // 3 days
+      hoursUntilNext = growingWait(72, streak); // 3 days, then 6, 12, 24…
     } else if (streak === 2) {
       stage = 'review';
       hoursUntilNext = 24; // 1 day
@@ -456,7 +459,7 @@ export function updateWordSRS(
     // 'easy'
     streak = prevStreak + 2;
     stage = streak >= 3 ? 'mastered' : 'review';
-    hoursUntilNext = streak >= 3 ? 96 : 48; // 4 days or 2 days
+    hoursUntilNext = streak >= 3 ? growingWait(96, streak) : 48; // 2 days, then 4, 8, 16…
   }
 
   const now = new Date();

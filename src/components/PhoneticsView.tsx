@@ -260,7 +260,7 @@ export function PhoneticsView({ progress = EMPTY_PHONETICS, showNepali, initialU
                   ['connected-speech', Waves, 'Connected speech', 'How words join together'],
                   ['shadowing', Volume2, 'Shadowing', 'Listen and repeat, hands free'],
                   ['detective', Search, 'Silent-letter detective', 'Find the letters nobody says'],
-                  ['minimal-pairs', Ear, 'Minimal pair lab', 'Four hard pairs, in depth'],
+                  ['minimal-pairs', Ear, 'Minimal pair lab', 'Every pair of sounds people mix up'],
                   ['articulation-guide', Mic, 'Mouth and tongue guide', 'All 44 sounds, step by step'],
                 ] as [ArenaToolTab, typeof Ear, string, string][]
               ).map(([tool, Icon, title, text]) => (

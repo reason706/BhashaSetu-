@@ -212,6 +212,7 @@ interface PracticeArenaViewProps {
   onOpenPhonetics?: () => void;
   /** Words due for review today */
   dueWords?: EnrichedLexiconItem[];
+  onSound?: (sound: string, right: boolean) => void;
   onUpdateWordSRS?: (wordId: string, rating: SRSRating) => void;
   /** The lesson the learner is on, used as the first choice in the audio player */
   currentLessonNumber?: number;
@@ -1537,6 +1538,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
   onOpenPhonetics,
   dueWords = NO_WORDS,
   onUpdateWordSRS,
+  onSound,
   currentLessonNumber = 1,
 }) => {
   const [activeTool, setActiveTool] = useState<ArenaToolTab | null>(initialToolTab ?? null);
@@ -2629,7 +2631,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
     {
       id: 'minimal-pairs',
       title: 'Minimal pair ear lab',
-      description: 'Contrast /v/ vs /w/, /s/ vs /ʃ/, and /f/ vs /p/.',
+      description: 'Ship or sheep? Every pair of sounds people mix up.',
       category: 'speaking',
       icon: <Headphones className="w-4 h-4" />,
       quickRound: {
@@ -5973,6 +5975,7 @@ export const PracticeArenaView: React.FC<PracticeArenaViewProps> = ({
       {/* =================================================================== */}
       {activeTool === 'minimal-pairs' && (
         <MinimalPairLab
+          onSound={onSound}
           languageMode={languageMode}
           preferredSpeechRate={preferredSpeechRate}
           onRecordMistake={onRecordMistake}

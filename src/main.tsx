@@ -14,6 +14,14 @@ if (typeof window !== 'undefined') {
   });
 }
 
+// After an update, an open tab can ask for a page file that no longer exists. Load the new version once.
+window.addEventListener('vite:preloadError', () => {
+  const last = Number(sessionStorage.getItem('bhashasetu_reloaded_at') || 0);
+  if (!navigator.onLine || Date.now() - last < 60000) return;
+  sessionStorage.setItem('bhashasetu_reloaded_at', String(Date.now()));
+  window.location.reload();
+});
+
 // Register service worker in production, and clear any stale dev SWs in development
 if (import.meta.env.PROD) {
   registerSW({ immediate: true });

@@ -16,8 +16,8 @@ export default defineConfig(() => {
           id: '/',
           name: 'BhashaSetu — English to Nepali Learning PWA',
           short_name: 'BhashaSetu',
-          description: 'Step-by-step intermediate English vocabulary, pronunciation, spelling, and comparative grammar with Nepali explanations.',
-          theme_color: '#B91C1C',
+          description: 'Learn English sounds, accent, words and dialogue from zero, with Nepali explanations.',
+          theme_color: '#9E2A2B',
           background_color: '#FAF7F2',
           display: 'standalone',
           start_url: '/',
@@ -46,6 +46,8 @@ export default defineConfig(() => {
         workbox: {
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,json}'],
+          // Old design pictures: no screen uses them, so learners should not download them
+          globIgnores: ['**/node_modules/**/*', 'assets/aistudio/**'],
           runtimeCaching: [
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
@@ -83,6 +85,17 @@ export default defineConfig(() => {
         },
       }),
     ],
+    build: {
+      rollupOptions: {
+        output: {
+          // Separate files download side by side, and stay saved when only the app code changes
+          manualChunks(id: string) {
+            if (/node_modules\/(react|react-dom|scheduler|motion|framer-motion)\//.test(id)) return 'react';
+            if (/src\/data\//.test(id) && !/arenaPracticeSets/.test(id)) return 'course';
+          },
+        },
+      },
+    },
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),

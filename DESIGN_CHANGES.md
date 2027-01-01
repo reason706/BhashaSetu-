@@ -415,3 +415,19 @@ Left alone: questions, answers, timers, scoring, voice checks, recording and mis
 - If the microphone fails, the learner sees a message. Before, nothing happened.
 
 New file: `src/data/phonetics/mouthSteps.ts`. Previous files are in `backup/pre-mouth-guide-2026-12-30/`.
+
+---
+
+# Improvements, January 2027
+
+| Area | Changed |
+|---|---|
+| Speed | Each page is its own download, and sign-in loads after the first screen. The first download is about 540 KB instead of 900 KB. Old design pictures in `public/assets/aistudio` are no longer saved on learners' phones. |
+| Failed download | A page that cannot load shows "Try again"; the rest of the app keeps working. |
+| Daily reminder | The switch did nothing before. Learners now pick a time and add a daily event to Google Calendar or another calendar. |
+| English accent | British (default) or American, for the voice and the microphone. It was mostly American, while the lessons teach British sounds. |
+| Minimal pair ear lab | 30 pairs of sounds and 152 word pairs (it had 4 and 10). Answers count in the sound map. |
+| Spaced repetition | Known words wait longer each time, up to 60 days. The wait never grew past 4 days before. |
+| Tests | `npm test` runs 10 checks on lessons, unlocking, sounds, reviews and the reminder. |
+
+Previous files are in `backup/pre-improve-2027-01-01/`.

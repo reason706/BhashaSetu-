@@ -4,7 +4,7 @@ import { PHONETICS_LESSONS } from './data/phonetics/units';
 import { SoundStrip } from './components/learn/SoundMap';
 import { ownName } from './utils/displayName';
 import { soundStatus } from './services/phoneticsProgress';
-import { PhoneticsView } from './components/PhoneticsView';
+import { lazyPage } from './components/LazyPage';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Home,
@@ -106,17 +106,14 @@ import {
 import { speechService } from './services/speech';
 import { useOnlineStatus } from './hooks/usePWA';
 import { MODAL_OPEN_EVENT, scrollBehavior } from './hooks/useModalBehavior';
-import { LecturePlayer, ModuleStep } from './components/LecturePlayer';
+import type { ModuleStep } from './components/LecturePlayer';
 import { LessonProgressCard } from './components/LessonProgressCard';
 import { LevelUpCelebrationModal } from './components/LevelUpCelebrationModal';
-import { DictionaryView } from './components/DictionaryView';
 import { AILessonModal } from './components/AILessonModal';
 import { AIRoleplayModal } from './components/AIRoleplayModal';
-import { ProgressSettingsView } from './components/ProgressSettingsView';
-import { AboutView } from './components/AboutView';
 import { WelcomeOnboarding, WelcomeOnboardingResult } from './components/WelcomeOnboarding';
 import { DailyChallengeModal } from './components/DailyChallengeModal';
-import { PracticeArenaView, ArenaToolTab } from './components/PracticeArenaView';
+import type { ArenaToolTab } from './components/PracticeArenaView';
 import {
   PrintableStudySheetModal,
   StudySheetFocusMode,
@@ -128,9 +125,18 @@ import {
   syncProgressToCloud,
   pullAndMergeCloudProgress,
   resetCloudProgress,
-} from './services/firebase';
+} from './services/cloud';
 import { Toaster, toast } from 'sonner';
 import { WordPhoneticsPopover } from './components/ui/ResponsivePrimitives';
+
+// Each page is its own download, so the first screen opens faster
+const LecturePlayer = lazyPage(() => import('./components/LecturePlayer').then((m) => m.LecturePlayer));
+const PhoneticsView = lazyPage(() => import('./components/PhoneticsView').then((m) => m.PhoneticsView));
+const DictionaryView = lazyPage(() => import('./components/DictionaryView').then((m) => m.DictionaryView));
+const PracticeArenaView = lazyPage(() => import('./components/PracticeArenaView').then((m) => m.PracticeArenaView));
+const ProgressSettingsView = lazyPage(() => import('./components/ProgressSettingsView').then((m) => m.ProgressSettingsView));
+const AboutView = lazyPage(() => import('./components/AboutView').then((m) => m.AboutView));
+const PAGES = [LecturePlayer, PhoneticsView, DictionaryView, PracticeArenaView, ProgressSettingsView, AboutView];
 
 type NavTab = 'home' | 'lessons' | 'dictionary' | 'arena' | 'phonetics' | 'progress' | 'settings' | 'about';
 
@@ -433,6 +439,12 @@ export default function App() {
       root.classList.remove('dark');
     }
   }, [progress.darkMode]);
+
+  // Once the first screen is ready, fetch the other pages so they open at once
+  useEffect(() => {
+    const timer = window.setTimeout(() => PAGES.forEach((page) => page.preload()), 2500);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   // Phase 7 Audit Fix: Hydrate from IndexedDB fallback if localStorage was cleared/evicted
   useEffect(() => {
@@ -1263,7 +1275,7 @@ export default function App() {
       { id: 'interference', title: 'Nepali-to-English Translation Lab', subtitle: 'SOV to SVO, articles & prepositions' },
       { id: 'exam-simulator', title: '10-Min IELTS / PTE Simulator', subtitle: 'Full diagnostic mock test' },
       { id: 'shadowing', title: 'Audio Shadowing & Pitch Trainer', subtitle: 'Compare waveform & F0 contour' },
-      { id: 'minimal-pairs', title: 'Minimal Pair Ear & Voice Lab', subtitle: '/v/ vs /w/, /s/ vs /ʃ/, /f/ vs /p/' },
+      { id: 'minimal-pairs', title: 'Minimal Pair Ear & Voice Lab', subtitle: 'Ship or sheep? Every pair of sounds people mix up' },
       { id: 'commuter-audio', title: 'Commuter Audio Podcast Player', subtitle: 'Hands-free vocabulary recall loop' },
     ];
     const matchingActivities = arenaActivities
@@ -2393,6 +2405,7 @@ export default function App() {
               onOpenPhonetics={() => openPhonetics()}
               dueWords={dueSRSWords}
               onUpdateWordSRS={handleUpdateWordSRS}
+              onSound={(sound, right) => setProgress((prev) => recordPhoneticsSound(prev, sound, right))}
               currentLessonNumber={recommendedLecture?.lectureNumber}
             />
           ) : activeTab === 'progress' ? (

@@ -78,11 +78,10 @@ import {
   exportSavedWordsToCSV,
   exportMistakeNotebookToCSV,
 } from '../services/studySheetExport';
-import {
-  speechService,
+import { speechService,
   DialogueCalibrationSettings,
-  PronunciationResult,
-} from '../services/speech';
+  PronunciationResult, type Accent } from '../services/speech';
+import { ReminderTime } from './ReminderTime';
 import { ResponsiveSelectSheet } from './ui/ResponsivePrimitives';
 import { useModalBehavior, backdropDismiss, MODAL_BACKDROP_CLASS, scrollBehavior } from '../hooks/useModalBehavior';
 
@@ -443,6 +442,7 @@ export const ProgressSettingsView: React.FC<ProgressSettingsViewProps> = ({
   const [resetIncludeCloud, setResetIncludeCloud] = useState(true);
   const [isResettingProgress, setIsResettingProgress] = useState(false);
   const audioLabSectionRef = useRef<HTMLElement | null>(null);
+  const [accent, setAccent] = useState<Accent>(() => speechService.getAccent());
   const [selectedVoiceURI, setSelectedVoiceURI] = useState<string>(
     () => speechService.getPreferredVoiceURI() || ''
   );
@@ -3967,7 +3967,7 @@ export const ProgressSettingsView: React.FC<ProgressSettingsViewProps> = ({
                 Daily reminder
               </div>
               <div className="text-[11px] sm:text-xs text-[#78716C] dark:text-[#A8A29E] mt-0.5">
-                A gentle nudge to practise
+                Your calendar reminds you to practise
               </div>
             </div>
             <button
@@ -3984,6 +3984,8 @@ export const ProgressSettingsView: React.FC<ProgressSettingsViewProps> = ({
               <span className="w-5 h-5 rounded-full bg-white shadow-xs" />
             </button>
           </div>
+
+          {progress.dailyReminderEnabled !== false && <ReminderTime minutes={progress.dailyGoalMinutes} />}
 
           {/* Row 2: Dark appearance */}
           <div className="py-4 border-b border-[#EFEAE0] dark:border-[#2E2924] flex items-center justify-between [&>div:first-of-type]:flex-1 [&>div:first-of-type]:min-w-0 gap-4">
@@ -4155,6 +4157,35 @@ export const ProgressSettingsView: React.FC<ProgressSettingsViewProps> = ({
                 })}
               </div>
             </div>
+          </div>
+
+          {/* Row: English accent */}
+          <div className="py-3.5 border-b border-[#EFEAE0] dark:border-[#2E2924] flex items-center justify-between [&>div:first-of-type]:flex-1 [&>div:first-of-type]:min-w-0 gap-3">
+            <span className="ico sm i-ochre shrink-0" aria-hidden="true"><Mic className="w-[18px] h-[18px]" /></span>
+            <div className="min-w-0">
+              <div className="text-xs sm:text-sm font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
+                English accent
+              </div>
+              <div className="text-[11px] sm:text-xs text-[#78716C] dark:text-[#A8A29E] mt-0.5">
+                {availableVoices.length > 0 && !speechService.hasAccentVoice(accent)
+                  ? 'This device has no voice for this accent, so you hear another one'
+                  : 'The voice you hear, and how the microphone listens'}
+              </div>
+            </div>
+            <EditorialSelectDropdown<Accent>
+              ariaLabel="English accent"
+              value={accent}
+              onChange={(next) => {
+                speechService.setAccent(next);
+                setAccent(next);
+                setSelectedVoiceURI('');
+                speechService.speak('Water, car, better, tomato.', { rate: normalizedWordRate });
+              }}
+              options={[
+                { value: 'en-GB', label: 'British', sub: 'The accent the lessons teach', badge: 'Default' },
+                { value: 'en-US', label: 'American', sub: 'You hear the r in “car”' },
+              ]}
+            />
           </div>
 
           {/* Row 2: Word playback speed (Default 1.0x first, then options) */}

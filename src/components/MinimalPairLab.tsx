@@ -12,37 +12,13 @@ import {
   Radio,
 } from 'lucide-react';
 import { LanguageMode, MistakeItem } from '../types/curriculum';
+import { buildPairGroups, PairGroup, PairWord } from '../data/phonetics/pairGroups';
 import { speechService, PronunciationResult } from '../services/speech';
 
-export interface MinimalPairWord {
-  word: string;
-  ipa: string;
-  nepaliMeaning: string;
-  phonemeSymbol: string;
-  articulationCue: string;
-  nepaliCue: string;
-  exampleSentence: string;
-}
-
-export interface MinimalPairContrastGroup {
-  id: string;
-  title: string;
-  nepaliTitle: string;
-  contrastBadge: string;
-  whyNepaliLearnersMix: string;
-  nepaliExplanation: string;
-  pairs: {
-    id: string;
-    wordA: MinimalPairWord;
-    wordB: MinimalPairWord;
-    contextSentence: string;
-    targetChoiceInContext: 'A' | 'B';
-  }[];
-}
-
-const MINIMAL_PAIR_GROUPS: MinimalPairContrastGroup[] = [
+const DETAILED_GROUPS: PairGroup[] = [
   {
     id: 'mp-v-vs-w',
+    kind: 'consonant',
     title: '/v/ vs. /w/ Contrast (Labiodental vs. Rounded Lips)',
     nepaliTitle: '/v/ र /w/ बीचको ध्वनि भिन्नता (व उच्चारण भ्रम)',
     contrastBadge: '/v/ vs /w/',
@@ -124,6 +100,7 @@ const MINIMAL_PAIR_GROUPS: MinimalPairContrastGroup[] = [
   },
   {
     id: 'mp-s-vs-sh',
+    kind: 'consonant',
     title: '/s/ vs. /ʃ/ Contrast (Alveolar vs. Postalveolar Sibilant)',
     nepaliTitle: '/s/ (स) र /ʃ/ (श/ष) उच्चारण भिन्नता',
     contrastBadge: '/s/ vs /ʃ/',
@@ -205,6 +182,7 @@ const MINIMAL_PAIR_GROUPS: MinimalPairContrastGroup[] = [
   },
   {
     id: 'mp-f-vs-ph',
+    kind: 'consonant',
     title: '/f/ vs. /p/ Contrast (Labiodental Fricative vs. Bilabial Stop)',
     nepaliTitle: '/f/ र नेपाली "फ" (/pʰ/) वा /p/ बीचको भिन्नता',
     contrastBadge: '/f/ vs /p/',
@@ -263,6 +241,7 @@ const MINIMAL_PAIR_GROUPS: MinimalPairContrastGroup[] = [
   },
   {
     id: 'mp-th-vs-t',
+    kind: 'consonant',
     title: '/θ/ vs. /t/ Contrast (Dental Fricative vs. Plosive)',
     nepaliTitle: '/θ/ (थ) र /t/ (ट/त) उच्चारण भिन्नता',
     contrastBadge: '/θ/ vs /t/',
@@ -321,16 +300,24 @@ const MINIMAL_PAIR_GROUPS: MinimalPairContrastGroup[] = [
   },
 ];
 
+const MINIMAL_PAIR_GROUPS = buildPairGroups(DETAILED_GROUPS);
+
 interface MinimalPairLabProps {
   languageMode: LanguageMode;
   preferredSpeechRate: number;
+  /** Ear quiz answers also count in the sound map and “My weak sounds” */
+  onSound?: (sound: string, right: boolean) => void;
   onRecordMistake?: (mistake: Omit<MistakeItem, 'id' | 'consecutiveCorrect' | 'createdAt'>) => void;
 }
+
+const withIpa = (w: PairWord) => (w.ipa ? `${w.word} (${w.ipa})` : w.word);
+const ipaAndMeaning = (w: PairWord, showNepali: boolean) => [w.ipa, showNepali && w.nepaliMeaning].filter(Boolean).join(' · ');
 
 export const MinimalPairLab: React.FC<MinimalPairLabProps> = ({
   languageMode,
   preferredSpeechRate,
   onRecordMistake,
+  onSound,
 }) => {
   const [selectedGroupId, setSelectedGroupId] = useState<string>(MINIMAL_PAIR_GROUPS[0].id);
   const [activeMode, setActiveMode] = useState<'explore' | 'ear-quiz' | 'voice-duel'>('explore');
@@ -343,6 +330,9 @@ export const MinimalPairLab: React.FC<MinimalPairLabProps> = ({
   const [earQuizScore, setEarQuizScore] = useState<number>(0);
   const [earQuizAttempts, setEarQuizAttempts] = useState<number>(0);
   const [earQuizStreak, setEarQuizStreak] = useState<number>(0);
+
+  const [kind, setKind] = useState<PairGroup['kind']>(MINIMAL_PAIR_GROUPS[0].kind);
+  const [micMessage, setMicMessage] = useState<string | null>(null);
 
   // Voice Duel state
   const [recordingKey, setRecordingKey] = useState<string | null>(null);
@@ -368,6 +358,12 @@ export const MinimalPairLab: React.FC<MinimalPairLabProps> = ({
     setHasPlayedMysteryAudio(false);
   };
 
+  const pickGroup = (id: string) => {
+    setSelectedGroupId(id);
+    setMicMessage(null);
+    startNewEarQuestion(0);
+  };
+
   const handlePlayMysteryAudio = (rate = preferredSpeechRate) => {
     setHasPlayedMysteryAudio(true);
     speechService.speakWord(mysteryWordObj.word, rate);
@@ -378,6 +374,7 @@ export const MinimalPairLab: React.FC<MinimalPairLabProps> = ({
     setSelectedGuess(side);
     setEarQuizAttempts((prev) => prev + 1);
     const isCorrect = side === quizTargetSide;
+    onSound?.(mysteryWordObj.phonemeSymbol.replace(/\//g, ''), isCorrect);
     if (isCorrect) {
       setEarQuizScore((prev) => prev + 1);
       setEarQuizStreak((prev) => prev + 1);
@@ -390,22 +387,25 @@ export const MinimalPairLab: React.FC<MinimalPairLabProps> = ({
           lectureNumber: 1,
           category: 'vocabulary',
           sourceType: 'dictation',
-          prompt: `Minimal Pair Ear Test (${activeGroup.contrastBadge}): Heard "${mysteryWordObj.word}" (${mysteryWordObj.ipa})`,
-          nepaliHint: mysteryWordObj.nepaliMeaning,
-          userWrongAnswer: `${wrongWord.word} (${wrongWord.ipa})`,
-          correctAnswer: `${mysteryWordObj.word} (${mysteryWordObj.ipa})`,
+          prompt: `Minimal Pair Ear Test (${activeGroup.contrastBadge}): Heard "${withIpa(mysteryWordObj)}"`,
+          nepaliHint: mysteryWordObj.nepaliMeaning || mysteryWordObj.nepaliCue,
+          userWrongAnswer: withIpa(wrongWord),
+          correctAnswer: withIpa(mysteryWordObj),
           explanation: `${mysteryWordObj.articulationCue} — ${mysteryWordObj.nepaliCue}`,
         });
       }
     }
   };
 
-  const handleRecordMinimalPairWord = async (pairId: string, side: 'A' | 'B', wordObj: MinimalPairWord) => {
+  const handleRecordMinimalPairWord = async (pairId: string, side: 'A' | 'B', wordObj: PairWord) => {
     const key = `${pairId}-${side}`;
     setRecordingKey(key);
+    setMicMessage(null);
     try {
       const res = await speechService.evaluatePronunciation(wordObj.word);
       setVoiceResults((prev) => ({ ...prev, [key]: res }));
+    } catch (err) {
+      setMicMessage(err instanceof Error ? err.message : 'The microphone could not be used.');
     } finally {
       setRecordingKey(null);
     }
@@ -443,37 +443,47 @@ export const MinimalPairLab: React.FC<MinimalPairLabProps> = ({
         </div>
       </div>
 
-      {/* Contrast Group Selector Tabs */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
-        {MINIMAL_PAIR_GROUPS.map((group) => {
-          const isSelected = group.id === selectedGroupId;
-          return (
+      {/* Which two sounds */}
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Kind of sound">
+          {(['consonant', 'vowel'] as const).map((k) => (
             <button
-              key={group.id}
+              key={k}
+              type="button"
+              aria-pressed={kind === k}
+              className={`pill ${kind === k ? 'on' : ''}`}
               onClick={() => {
-                setSelectedGroupId(group.id);
-                startNewEarQuestion(0);
+                setKind(k);
+                pickGroup(MINIMAL_PAIR_GROUPS.find((g) => g.kind === k)!.id);
               }}
-              className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
-                isSelected
-                  ? 'bg-[#FAF8F4] dark:bg-[#1F1C18] border-[#9E2A2B] dark:border-[#F5F2EB] shadow-sm'
-                  : 'bg-white dark:bg-[#141210] border-[#E6E0D4] dark:border-[#2E2924] hover:border-[#DFD7C8]'
-              }`}
             >
-              <div className="font-mono text-sm font-bold text-[#9E2A2B] dark:text-[#F87171]">
-                {group.contrastBadge}
-              </div>
-              <div className="text-xs font-bold text-[#1C1917] dark:text-[#F5F2EB] mt-1 line-clamp-1">
-                {group.title.replace(/\/.*\/ Contrast /, '')}
-              </div>
-              {showNepali && (
-                <div className="text-[11px] text-[#57534E] dark:text-[#A8A29E] mt-0.5 line-clamp-1">
-                  {group.nepaliTitle}
-                </div>
-              )}
+              {k === 'consonant' ? 'Consonants' : 'Vowels'} ({MINIMAL_PAIR_GROUPS.filter((g) => g.kind === k).length})
             </button>
-          );
-        })}
+          ))}
+        </div>
+        <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-2" role="group" aria-label="Pairs of sounds">
+          {MINIMAL_PAIR_GROUPS.filter((g) => g.kind === kind).map((group) => {
+            const on = group.id === selectedGroupId;
+            return (
+              <button
+                key={group.id}
+                type="button"
+                aria-pressed={on}
+                onClick={() => pickGroup(group.id)}
+                className={`rounded-xl border px-1.5 py-2.5 text-center min-w-0 transition-colors ${
+                  on
+                    ? 'bg-[#9E2A2B] border-[#9E2A2B] text-white'
+                    : 'bg-[#FAF8F4] dark:bg-[#141210] border-[#E6E0D4] dark:border-[#2E2924] text-[#1C1917] dark:text-[#F5F2EB] hover:border-[#9E2A2B]'
+                }`}
+              >
+                <span className="mono block text-[13px] sm:text-sm font-bold whitespace-nowrap">{group.contrastBadge.replace(' vs ', ' ')}</span>
+                <span className="block text-[11px] opacity-80 truncate">
+                  {group.pairs[0].wordA.word} · {group.pairs[0].wordB.word}
+                </span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* Linguistic Coaching Banner */}
@@ -512,13 +522,13 @@ export const MinimalPairLab: React.FC<MinimalPairLabProps> = ({
                       <div className="flex items-center justify-between gap-2">
                         <div>
                           <span className="text-xs font-mono font-bold text-[#9E2A2B] dark:text-[#F87171]">
-                            Phoneme {data.phonemeSymbol}
+                            {data.phonemeSymbol}
                           </span>
                           <h4 className="font-serif text-2xl font-bold text-[#1C1917] dark:text-[#F5F2EB]">
                             {data.word}
                           </h4>
                           <span className="font-mono text-xs text-[#57534E] dark:text-[#A8A29E]">
-                            {data.ipa} · {data.nepaliMeaning}
+                            {ipaAndMeaning(data, showNepali)}
                           </span>
                         </div>
                         <div className="flex items-center gap-1.5">
@@ -547,9 +557,7 @@ export const MinimalPairLab: React.FC<MinimalPairLabProps> = ({
                         {showNepali && (
                           <p className="text-[#57534E] dark:text-[#A8A29E]">{data.nepaliCue}</p>
                         )}
-                        <p className="text-[#57534E] dark:text-[#A8A29E] italic pt-1">
-                          “{data.exampleSentence}”
-                        </p>
+                        {data.exampleSentence && <p className="text-[#57534E] dark:text-[#A8A29E] italic pt-1">“{data.exampleSentence}”</p>}
                       </div>
                     </div>
                   </div>
@@ -607,11 +615,10 @@ export const MinimalPairLab: React.FC<MinimalPairLabProps> = ({
               <div className="text-sm font-bold text-[#1C1917] dark:text-[#F5F2EB]">
                 {selectedGuess === null
                   ? 'Press play and listen'
-                  : `Revealed: "${mysteryWordObj.word}" (${mysteryWordObj.ipa})`}
+                  : `It was: ${withIpa(mysteryWordObj)}`}
               </div>
               <p className="text-xs text-[#57534E] dark:text-[#A8A29E]">
-                Listen to the first sound ({currentQuizPair.wordA.phonemeSymbol} vs{' '}
-                {currentQuizPair.wordB.phonemeSymbol}).
+                Is it {currentQuizPair.wordA.phonemeSymbol} or {currentQuizPair.wordB.phonemeSymbol}?
               </p>
             </div>
             <div className="flex items-center gap-2.5">
@@ -658,7 +665,7 @@ export const MinimalPairLab: React.FC<MinimalPairLabProps> = ({
                 >
                   <div className="flex items-center justify-between">
                     <span className="font-mono text-xs font-bold text-[#9E2A2B] dark:text-[#F87171]">
-                      Option {side} · Phoneme {item.phonemeSymbol}
+                      {item.phonemeSymbol}
                     </span>
                     {selectedGuess !== null && isCorrectChoice && (
                       <CheckCircle2 className="w-5 h-5 text-[#2D6A4F] dark:text-[#8FCDAE]" />
@@ -671,7 +678,7 @@ export const MinimalPairLab: React.FC<MinimalPairLabProps> = ({
                     {item.word}
                   </div>
                   <div className="font-mono text-xs text-[#57534E] dark:text-[#A8A29E] mt-0.5">
-                    {item.ipa} · {item.nepaliMeaning}
+                    {ipaAndMeaning(item, showNepali)}
                   </div>
                   <p className="text-xs text-[#57534E] dark:text-[#A8A29E] mt-2">
                     {item.articulationCue}
@@ -686,11 +693,11 @@ export const MinimalPairLab: React.FC<MinimalPairLabProps> = ({
               <div className="text-xs sm:text-sm">
                 {selectedGuess === quizTargetSide ? (
                   <span className="font-bold text-[#2D6A4F] dark:text-[#8FCDAE]">
-                    Right! It was {mysteryWordObj.word} ({mysteryWordObj.ipa}).
+                    Right! It was {withIpa(mysteryWordObj)}.
                   </span>
                 ) : (
                   <span className="font-bold text-[#9E2A2B] dark:text-[#F87171]">
-                    The spoken word was “{mysteryWordObj.word}” ({mysteryWordObj.ipa}). Cue:{' '}
+                    It was {withIpa(mysteryWordObj)}.{' '}
                     {mysteryWordObj.articulationCue}
                   </span>
                 )}
@@ -699,7 +706,7 @@ export const MinimalPairLab: React.FC<MinimalPairLabProps> = ({
                 onClick={() => startNewEarQuestion(quizPairIndex + 1)}
                 className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#1C1917] dark:bg-[#F5F2EB] text-white dark:text-[#1C1917] text-xs font-bold hover:opacity-90 transition-opacity cursor-pointer self-start sm:self-auto whitespace-nowrap shrink-0"
               >
-                Next Ear-Training Pair
+                Next pair
                 <ArrowRight className="w-4 h-4" />
               </button>
             </div>
@@ -713,6 +720,7 @@ export const MinimalPairLab: React.FC<MinimalPairLabProps> = ({
           <div className="text-xs sm:text-sm text-[#57534E] dark:text-[#A8A29E]">
             Say both words. The app checks that they sound different.
           </div>
+          {micMessage && <p role="alert" className="crim m-0 text-[13px]">{micMessage}</p>}
           {activeGroup.pairs.map((pair) => (
             <div
               key={pair.id}
@@ -733,7 +741,7 @@ export const MinimalPairLab: React.FC<MinimalPairLabProps> = ({
                     <div className="flex items-center justify-between gap-2">
                       <div>
                         <span className="font-mono text-xs font-bold text-[#9E2A2B] dark:text-[#F87171]">
-                          Target {side} · {item.phonemeSymbol}
+                          {item.phonemeSymbol}
                         </span>
                         <h5 className="font-serif text-xl font-bold text-[#1C1917] dark:text-[#F5F2EB]">
                           {item.word}{' '}
